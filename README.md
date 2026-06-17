@@ -89,6 +89,7 @@ npm install
 | `feishu_download_file` | 下载云盘文件到本地 | `drive +download --as user` |
 | `feishu_export_doc` | 导出文档为 PDF/DOCX/Markdown 等 | `drive +export --as user` |
 | `feishu_create_folder` | 在云盘中创建文件夹 | `drive +create-folder --as user` |
+| `feishu_list_folder` | 列出文件夹内所有文件，支持递归遍历子目录 | `drive files list --as user` |
 | `feishu_add_doc_comment` | 在文档上添加评论 | `drive +add-comment --as user` |
 
 ### 🗃️ 多维表格 Base（11 个）
@@ -366,6 +367,19 @@ npm install
 |------|------|------|------|
 | `name` | string | ✅ | 文件夹名称 |
 | `folder_token` | string | — | 父文件夹 token，默认创建在根目录 |
+
+### feishu_list_folder
+
+列出飞书云盘指定文件夹（或根目录）下的所有文件，直接读目录树，不依赖搜索索引，可以找到从未打开过的文档和多维表格。
+
+> ⚠️ 需要额外授权：`lark-cli auth login --scope "space:document:retrieve"`
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `folder_token` | string | — | 文件夹 token，不填则列根目录 |
+| `recursive` | boolean | — | 是否递归展开子文件夹，默认 false |
+| `types` | string[] | — | 只返回指定类型：`folder` `docx` `bitable` `sheet` `doc` `file`，不填返回全部 |
+| `order_by` | string | — | 排序：`EditedTime`（默认）或 `CreatedTime` |
 
 ### feishu_add_doc_comment
 
@@ -860,6 +874,34 @@ npm install
 > 在 `fldcnXXX` 文件夹下新建一个"设计稿"子文件夹
 
 调用：`feishu_create_folder` `{ name: "设计稿", folder_token: "fldcnXXX" }`
+
+---
+
+**列出根目录所有文件（含文件夹）**
+> 帮我看看我的飞书云盘根目录有哪些文件和文件夹
+
+调用：`feishu_list_folder` `{}`
+
+---
+
+**递归列出某个文件夹的所有内容**
+> 帮我把「云事业部开发」这个文件夹（`PsT5fmbNvlpTBwdfUkGcJKRknHe`）里所有的文档和多维表格都列出来
+
+调用：`feishu_list_folder` `{ folder_token: "PsT5fmbNvlpTBwdfUkGcJKRknHe", recursive: true }`
+
+---
+
+**只列出某个文件夹里的多维表格**
+> 列出「工作数据汇总」文件夹下所有的多维表格
+
+调用：`feishu_list_folder` `{ folder_token: "J2DWfch0vlQ6dqdPNOzckiHnnMh", recursive: true, types: ["bitable"] }`
+
+---
+
+**按创建时间列出最新的文档**
+> 帮我看看「云事业部开发」文件夹里最近新建的文档
+
+调用：`feishu_list_folder` `{ folder_token: "PsT5fmbNvlpTBwdfUkGcJKRknHe", recursive: true, types: ["docx", "doc"], order_by: "CreatedTime" }`
 
 ---
 

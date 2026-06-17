@@ -423,6 +423,23 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       }
     },
     {
+      name: "feishu_list_folder",
+      description: "列出飞书云盘某个文件夹下的所有文件（文档/多维表格/子文件夹等），支持递归遍历子目录。不填 folder_token 则列出根目录。用于找到搜索索引覆盖不到的文件",
+      inputSchema: {
+        type: "object",
+        properties: {
+          folder_token: { type: "string", description: "文件夹 token，不填则列根目录" },
+          recursive: { type: "boolean", description: "是否递归展开子文件夹，默认 false" },
+          types: {
+            type: "array",
+            items: { type: "string" },
+            description: "只返回指定类型，可选值：folder / docx / bitable / sheet / doc / file。不填则返回全部"
+          },
+          order_by: { type: "string", enum: ["EditedTime", "CreatedTime"], description: "排序方式，默认 EditedTime（最近编辑）" }
+        }
+      }
+    },
+    {
       name: "feishu_add_doc_comment",
       description: "在飞书文档上添加评论",
       inputSchema: {
@@ -860,6 +877,81 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const cmd = ["drive", "+create-folder", "--as", "user", "--name", name];
         if (folder_token) cmd.push("--folder-token", folder_token);
         return await run(cmd);
+      }
+      case "feishu_list_folder": {
+        const { folder_token, recursive, types, order_by } = args || {};
+        const typeFilter = types && types.length > 0 ? new Set(types.map(t => t.toLowerCase())) : null;
+
+        // 递归列出文件夹，返回扁平列表
+        async function listFolder(token, depth, path) {
+          const cmd = ["drive", "files", "list", "--as", "user",
+                       "--order-by", order_by || "EditedTime",
+                       "--direction", "DESC",
+                       "--format", "json"];
+          if (token) cmd.push("--folder-token", token);
+
+          const { stdout } = await execFileAsync("lark-cli", cmd, {
+            timeout: 30000, maxBuffer: 1024 * 1024 * 2
+          });
+
+          // files list 返回 {code,data:{files:[]}} 而非 {ok,data}
+          let parsed;
+          try { parsed = JSON.parse(stdout); } catch { return []; }
+          const files = parsed?.data?.files || [];
+
+          const items = [];
+          for (const f of files) {
+            const itemPath = path ? `${path} / ${f.name || "(无标题)"}` : (f.name || "(无标题)");
+            const entry = {
+              type: f.type,
+              name: f.name || "(无标题)",
+              token: f.token,
+              url: f.url,
+              modified_time: f.modified_time
+                ? new Date(parseInt(f.modified_time) * 1000).toISOString().slice(0, 16).replace("T", " ")
+                : "",
+              path: itemPath,
+              depth
+            };
+
+            // 先递归子文件夹（不受 typeFilter 影响，确保遍历完整）
+            if (f.type === "folder" && recursive) {
+              const children = await listFolder(f.token, depth + 1, itemPath);
+              // 文件夹本身是否加入结果
+              if (!typeFilter || typeFilter.has("folder")) items.push(entry);
+              items.push(...children);
+            } else {
+              if (!typeFilter || typeFilter.has(f.type.toLowerCase())) items.push(entry);
+            }
+          }
+          return items;
+        }
+
+        let allItems;
+        try {
+          allItems = await listFolder(folder_token || null, 0, "");
+        } catch (e) {
+          return error(`列目录失败: ${e.message}`);
+        }
+
+        if (allItems.length === 0) {
+          return { content: [{ type: "text", text: "该文件夹为空，或没有符合条件的文件。" }] };
+        }
+
+        // 格式化输出
+        const lines = [`共找到 ${allItems.length} 个文件：\n`];
+        for (const item of allItems) {
+          const indent = "  ".repeat(item.depth);
+          const typeIcon = { folder: "📁", docx: "📝", bitable: "🗃️", sheet: "📊", doc: "📄", file: "📎" }[item.type] || "📄";
+          lines.push(`${indent}${typeIcon} ${item.name}`);
+          lines.push(`${indent}   类型: ${item.type}  修改: ${item.modified_time}`);
+          lines.push(`${indent}   token: ${item.token}`);
+          lines.push(`${indent}   url: ${item.url}`);
+          if (item.depth > 0) lines.push(`${indent}   路径: ${item.path}`);
+          lines.push("");
+        }
+
+        return { content: [{ type: "text", text: lines.join("\n") }] };
       }
       case "feishu_add_doc_comment": {
         const { doc, content, doc_type } = args;
