@@ -37,9 +37,9 @@ npm install
 
 ---
 
-## 提供的 24 个工具
+## 提供的 41 个工具
 
-### 💬 消息（7 个）
+### 💬 消息（15 个）
 
 | 工具 | 功能 | lark-cli 命令 |
 |------|------|--------------|
@@ -47,37 +47,51 @@ npm install
 | `feishu_get_messages` | 查看群聊/私聊消息记录 | `im +chat-messages-list --as user` |
 | `feishu_reply_message` | 回复消息（支持线程回复） | `im +messages-reply --as user` |
 | `feishu_search_messages` | 跨群搜索消息 | `im +messages-search --as user` |
-| `feishu_list_chats` | 搜索群聊列表 | `im +chat-search --as user` |
+| `feishu_list_chats` | 按关键词搜索群聊 | `im +chat-search --as user` |
+| `feishu_list_my_chats` | 列出我加入的所有群（按活跃时间排序） | `im +chat-list --as user` |
+| `feishu_batch_chat_summary` | 批量拉取多个群消息并汇总（总结神器） | `im +chat-messages-list` 并发 |
 | `feishu_search_user` | 按名字/邮箱搜索用户 | `contact +search-user` |
 | `feishu_get_thread` | 查看消息完整线程讨论 | `im +threads-messages-list --as user` |
+| `feishu_get_message` | 按 ID 批量获取消息详情 | `im +messages-mget --as user` |
+| `feishu_create_chat` | 创建群聊并邀请成员 | `im +chat-create --as user` |
+| `feishu_update_chat` | 更新群名/群描述 | `im +chat-update --as user` |
+| `feishu_bookmark_message` | 收藏一条消息 | `im +flag-create --as user` |
+| `feishu_list_bookmarks` | 查看我的消息收藏列表 | `im +flag-list --as user` |
+| `feishu_download_message_resource` | 下载消息中的图片或文件 | `im +messages-resources-download --as user` |
+| `feishu_get_user` | 获取用户详细信息 | `contact +get-user --as user` |
 
-### 📅 日历（5 个）
+### 📅 日历（6 个）
 
 | 工具 | 功能 | lark-cli 命令 |
 |------|------|--------------|
 | `feishu_get_calendar` | 查看日程（默认今天） | `calendar +agenda --as user` |
 | `feishu_create_event` | 创建日历事件，可邀请参会人 | `calendar +create --as user` |
+| `feishu_update_event` | 更新事件标题/时间/参会人 | `calendar +update --as user` |
 | `feishu_rsvp_event` | 接受/拒绝/暂定会议邀请 | `calendar +rsvp --as user` |
 | `feishu_find_meeting_room` | 按时间段查找可用会议室 | `calendar +room-find --as user` |
 | `feishu_freebusy` | 查询用户空闲/忙碌状态 | `calendar +freebusy --as user` |
 
-### 📄 文档（3 个）
+### 📄 文档（5 个）
 
 | 工具 | 功能 | lark-cli 命令 |
 |------|------|--------------|
 | `feishu_search_docs` | 搜索文档、Wiki、表格 | `docs +search --as user` |
 | `feishu_fetch_doc` | 读取文档内容（全文/大纲/关键词） | `docs +fetch --as user` |
 | `feishu_create_doc` | 创建新文档（Markdown 输入） | `docs +create --as user` |
+| `feishu_update_doc` | 追加或覆盖更新文档内容 | `docs +update --as user` |
 
-### 🗂️ 云盘（3 个）
+### 🗂️ 云盘（6 个）
 
 | 工具 | 功能 | lark-cli 命令 |
 |------|------|--------------|
 | `feishu_drive_search` | 搜索云盘文件 | `drive +search --as user` |
 | `feishu_upload_file` | 上传本地文件到云盘 | `drive +upload --as user` |
 | `feishu_download_file` | 下载云盘文件到本地 | `drive +download --as user` |
+| `feishu_export_doc` | 导出文档为 PDF/DOCX/Markdown 等 | `drive +export --as user` |
+| `feishu_create_folder` | 在云盘中创建文件夹 | `drive +create-folder --as user` |
+| `feishu_add_doc_comment` | 在文档上添加评论 | `drive +add-comment --as user` |
 
-### 🗃️ 多维表格 Base（6 个）
+### 🗃️ 多维表格 Base（11 个）
 
 | 工具 | 功能 | lark-cli 命令 |
 |------|------|--------------|
@@ -85,8 +99,12 @@ npm install
 | `feishu_base_list_fields` | 列出数据表的字段信息 | `base +field-list --as user` |
 | `feishu_base_list_records` | 列出记录，支持过滤/排序/分页 | `base +record-list --as user` |
 | `feishu_base_search_records` | 按关键词搜索记录 | `base +record-search --as user` |
+| `feishu_base_get_record` | 按 ID 获取一条或多条记录详情 | `base +record-get --as user` |
 | `feishu_base_create_records` | 批量创建记录（最多 200 条） | `base +record-batch-create --as user` |
-| `feishu_base_update_records` | 批量更新记录 | `base +record-batch-update --as user` |
+| `feishu_base_update_records` | 批量更新记录（同一补丁） | `base +record-batch-update --as user` |
+| `feishu_base_upsert_record` | 创建或更新单条记录 | `base +record-upsert --as user` |
+| `feishu_base_delete_records` | 删除一条或多条记录 | `base +record-delete --as user` |
+| `feishu_base_data_query` | 聚合分析查询（分组/统计/Top N） | `base +data-query --as user` |
 
 ---
 
@@ -135,6 +153,25 @@ npm install
 |------|------|------|------|
 | `keyword` | string | — | 搜索关键词，为空返回所有群 |
 
+### feishu_list_my_chats
+
+列出当前用户加入的群聊，按活跃时间倒序，无需关键词。适合用来获取 `chat_id` 列表，再传给 `feishu_batch_chat_summary`。
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `count` | number | — | 返回数量，默认 20，最大 100 |
+| `exclude_muted` | boolean | — | 排除已免打扰的群，默认 false |
+
+### feishu_batch_chat_summary
+
+批量并发拉取多个群的最近消息，拼装成结构化摘要文本交给 AI 总结。
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `chat_ids` | string[] | ✅ | 群聊 ID 列表，建议 5-20 个 |
+| `chat_names` | object | — | `chat_id → 群名` 的映射，由 `feishu_list_my_chats` 结果提供，让摘要显示群名而非 ID |
+| `count_per_chat` | number | — | 每群拉取消息条数，默认 10，最大 50 |
+
 ### feishu_search_user
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -147,6 +184,56 @@ npm install
 |------|------|------|------|
 | `message_id` | string | ✅ | 消息 ID 或线程 ID |
 | `count` | number | — | 回复数量，默认 50 |
+
+### feishu_get_message
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `message_ids` | string | ✅ | 消息 ID，逗号分隔，最多 50 条（`om_xxx,om_yyy`） |
+
+### feishu_create_chat
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `name` | string | — | 群名称（公开群必填，最多 60 字） |
+| `user_ids` | string | — | 邀请的用户 open_id，逗号分隔（最多 50 人） |
+| `description` | string | — | 群描述（最多 100 字） |
+| `type` | string | — | `private`（默认）或 `public` |
+
+### feishu_update_chat
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `chat_id` | string | ✅ | 群聊 ID（`oc_xxx`） |
+| `name` | string | — | 新群名称 |
+| `description` | string | — | 新群描述 |
+
+### feishu_bookmark_message
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `message_id` | string | ✅ | 消息 ID（`om_xxx`） |
+
+### feishu_list_bookmarks
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `page_size` | number | — | 每页数量，默认 50，最大 50 |
+
+### feishu_download_message_resource
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `message_id` | string | ✅ | 消息 ID（`om_xxx`） |
+| `file_key` | string | ✅ | 资源 key（`img_xxx` 或 `file_xxx`） |
+| `type` | string | ✅ | 资源类型：`image` 或 `file` |
+| `output` | string | — | 本地保存路径，默认用服务端文件名 |
+
+### feishu_get_user
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `user_id` | string | — | 用户 open_id（`ou_xxx`），不填则查询当前登录用户自己 |
 
 ### feishu_get_calendar
 
@@ -194,6 +281,19 @@ npm install
 | `start` | string | — | 起始时间（ISO 8601） |
 | `end` | string | — | 结束时间（ISO 8601） |
 
+### feishu_update_event
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `event_id` | string | ✅ | 事件 ID |
+| `summary` | string | — | 新标题 |
+| `start` | string | — | 新开始时间（ISO 8601），须与 `end` 同时提供 |
+| `end` | string | — | 新结束时间（ISO 8601），须与 `start` 同时提供 |
+| `description` | string | — | 新描述 |
+| `add_attendee_ids` | string | — | 新增参会人 ID，逗号分隔 |
+| `remove_attendee_ids` | string | — | 移除参会人 ID，逗号分隔 |
+| `calendar_id` | string | — | 日历 ID，默认 primary |
+
 ### feishu_search_docs
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -219,6 +319,14 @@ npm install
 | `content` | string | ✅ | 文档正文（Markdown 格式） |
 | `parent_token` | string | — | 父文件夹 token 或 Wiki 节点 token |
 
+### feishu_update_doc
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `doc` | string | ✅ | 文档 URL 或 token |
+| `content` | string | ✅ | 新内容（Markdown 格式） |
+| `command` | string | — | `append`（追加到末尾，默认）或 `overwrite`（覆盖全文） |
+
 ### feishu_drive_search
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -242,6 +350,30 @@ npm install
 |------|------|------|------|
 | `file_token` | string | ✅ | 文件 token |
 | `output` | string | ✅ | 本地保存路径 |
+
+### feishu_export_doc
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `token` | string | ✅ | 文档 token |
+| `doc_type` | string | ✅ | 源文档类型：`doc` `docx` `sheet` `bitable` `slides` |
+| `file_extension` | string | ✅ | 导出格式：`pdf` `docx` `xlsx` `csv` `markdown` `pptx` |
+| `output_dir` | string | — | 本地输出目录，默认当前目录 |
+
+### feishu_create_folder
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `name` | string | ✅ | 文件夹名称 |
+| `folder_token` | string | — | 父文件夹 token，默认创建在根目录 |
+
+### feishu_add_doc_comment
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `doc` | string | ✅ | 文档 URL 或 token |
+| `content` | string | ✅ | 评论内容（纯文本） |
+| `doc_type` | string | — | 文档类型：`doc` `docx` `sheet` `slides` `file`，URL 可自动识别 |
 
 ### feishu_base_list_tables
 
@@ -295,6 +427,39 @@ npm install
 | `table_id` | string | ✅ | 数据表 ID 或名称 |
 | `json` | string | ✅ | 批量更新 JSON，格式 `{"record_id_list":["rec_xxx"],"patch":{"Status":"Done"}}` |
 
+### feishu_base_get_record
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `base_token` | string | ✅ | 多维表格 app_token |
+| `table_id` | string | ✅ | 数据表 ID 或名称 |
+| `record_ids` | string[] | ✅ | 记录 ID 列表（`rec_xxx`） |
+| `fields` | string[] | — | 只返回指定字段 |
+
+### feishu_base_upsert_record
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `base_token` | string | ✅ | 多维表格 app_token |
+| `table_id` | string | ✅ | 数据表 ID 或名称 |
+| `json` | string | ✅ | 字段 JSON，如 `{"任务名":"写文档","状态":"Todo"}` |
+| `record_id` | string | — | 记录 ID（`rec_xxx`），有则更新，省略则新建 |
+
+### feishu_base_delete_records
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `base_token` | string | ✅ | 多维表格 app_token |
+| `table_id` | string | ✅ | 数据表 ID 或名称 |
+| `record_ids` | string[] | ✅ | 要删除的记录 ID 列表（`rec_xxx`）⚠️ 不可恢复 |
+
+### feishu_base_data_query
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `base_token` | string | ✅ | 多维表格 app_token |
+| `dsl` | string | ✅ | 查询 DSL JSON，需包含 `table_id`、`dimensions` 或 `measures` |
+
 ---
 
 ## 使用示例
@@ -338,6 +503,62 @@ npm install
 
 ---
 
+**按 ID 获取消息详情**
+> 帮我查一下 `om_aaa` 和 `om_bbb` 这两条消息的具体内容和表情回应
+
+调用：`feishu_get_message` `{ message_ids: "om_aaa,om_bbb" }`
+
+---
+
+**创建群聊**
+> 帮我建一个叫"Q3 冲刺小组"的群，把张三（`ou_aaa`）和李四（`ou_bbb`）加进去
+
+调用：`feishu_create_chat` `{ name: "Q3 冲刺小组", user_ids: "ou_aaa,ou_bbb" }`
+
+---
+
+**更新群名**
+> 把 `oc_xxx` 这个群的名字改成"Q4 规划小组"
+
+调用：`feishu_update_chat` `{ chat_id: "oc_xxx", name: "Q4 规划小组" }`
+
+---
+
+**收藏消息**
+> 帮我把 `om_xxx` 这条消息收藏起来
+
+调用：`feishu_bookmark_message` `{ message_id: "om_xxx" }`
+
+---
+
+**查看收藏列表**
+> 帮我看看我最近收藏了哪些消息
+
+调用：`feishu_list_bookmarks` `{}`
+
+---
+
+**下载消息里的图片**
+> 帮我把 `om_xxx` 消息里的图片（`img_yyy`）下载到本地
+
+调用：`feishu_download_message_resource` `{ message_id: "om_xxx", file_key: "img_yyy", type: "image", output: "/Users/betty/Downloads/image.png" }`
+
+---
+
+**查当前用户信息**
+> 帮我看看我的飞书账号信息
+
+调用：`feishu_get_user` `{}`
+
+---
+
+**查某个同事的详细信息**
+> 帮我查一下 `ou_xxx` 这个人的详细信息
+
+调用：`feishu_get_user` `{ user_id: "ou_xxx" }`
+
+---
+
 **查看一条消息下的完整线程**
 > 帮我看看 `om_xxx` 这条消息的所有线程讨论
 
@@ -363,6 +584,31 @@ npm install
 > 帮我找一下"产品设计"相关的群
 
 调用：`feishu_list_chats` `{ keyword: "产品设计" }`
+
+---
+
+**列出我加入的所有群**
+> 帮我列出我加入的最近活跃的 20 个群
+
+调用：`feishu_list_my_chats` `{ count: 20 }`
+
+---
+
+**查最近 20 个群的消息汇总（推荐用法）**
+> 帮我总结一下最近群里都在聊什么
+
+调用（两步）：
+1. `feishu_list_my_chats` `{ count: 20 }` — 获取群列表和 chat_id
+2. `feishu_batch_chat_summary` `{ chat_ids: ["oc_aaa","oc_bbb",...], chat_names: {"oc_aaa":"研发群","oc_bbb":"产品群",...}, count_per_chat: 10 }` — 并发拉取消息，AI 基于返回内容做总结
+
+---
+
+**只总结工作相关的群（排除免打扰）**
+> 帮我看看工作群最近在讨论什么，别包括那些已静音的群
+
+调用（两步）：
+1. `feishu_list_my_chats` `{ count: 30, exclude_muted: true }`
+2. `feishu_batch_chat_summary` `{ chat_ids: [...], chat_names: {...}, count_per_chat: 15 }`
 
 ---
 
@@ -421,6 +667,27 @@ npm install
 > 拒绝 `ev_xxx` 这个会议
 
 调用：`feishu_rsvp_event` `{ event_id: "ev_xxx", status: "decline" }`
+
+---
+
+**修改会议时间**
+> 把 `ev_xxx` 这个会议往后推 1 小时，改到下午 3 点到 4 点
+
+调用：`feishu_update_event` `{ event_id: "ev_xxx", start: "2026-06-17T15:00:00+08:00", end: "2026-06-17T16:00:00+08:00" }`
+
+---
+
+**给会议加人**
+> 把王五（`ou_ccc`）加到 `ev_xxx` 这个会议里
+
+调用：`feishu_update_event` `{ event_id: "ev_xxx", add_attendee_ids: "ou_ccc" }`
+
+---
+
+**从会议移除参会人**
+> 把李四（`ou_bbb`）从 `ev_xxx` 会议里移除
+
+调用：`feishu_update_event` `{ event_id: "ev_xxx", remove_attendee_ids: "ou_bbb" }`
 
 ---
 
@@ -510,6 +777,20 @@ npm install
 
 ---
 
+**在文档末尾追加内容**
+> 在 `doxcnXXX` 这篇文档末尾追加今天的会议决议
+
+调用：`feishu_update_doc` `{ doc: "doxcnXXX", content: "## 会议决议\n\n1. ...\n2. ...", command: "append" }`
+
+---
+
+**覆盖更新文档全文**
+> 把 `doxcnXXX` 这篇文档的内容替换成最新版本
+
+调用：`feishu_update_doc` `{ doc: "doxcnXXX", content: "# 最新内容\n...", command: "overwrite" }`
+
+---
+
 ### 🗂️ 云盘
 
 **搜索云盘文件**
@@ -551,6 +832,41 @@ npm install
 > 帮我把文件（`boxcnXXX`）下载到本地 `/Users/betty/Downloads/report.pdf`
 
 调用：`feishu_download_file` `{ file_token: "boxcnXXX", output: "/Users/betty/Downloads/report.pdf" }`
+
+---
+
+**将文档导出为 PDF**
+> 帮我把 `doxcnXXX` 这篇文档导出成 PDF，保存到桌面
+
+调用：`feishu_export_doc` `{ token: "doxcnXXX", doc_type: "docx", file_extension: "pdf", output_dir: "/Users/betty/Desktop" }`
+
+---
+
+**将表格导出为 Excel**
+> 把飞书表格 `shttXXX` 导出成 xlsx 文件
+
+调用：`feishu_export_doc` `{ token: "shttXXX", doc_type: "sheet", file_extension: "xlsx" }`
+
+---
+
+**在云盘创建文件夹**
+> 帮我在云盘根目录创建一个叫"2026 Q3 项目"的文件夹
+
+调用：`feishu_create_folder` `{ name: "2026 Q3 项目" }`
+
+---
+
+**在指定位置创建子文件夹**
+> 在 `fldcnXXX` 文件夹下新建一个"设计稿"子文件夹
+
+调用：`feishu_create_folder` `{ name: "设计稿", folder_token: "fldcnXXX" }`
+
+---
+
+**给文档添加评论**
+> 在 `doxcnXXX` 这篇文档上加一条评论：这里的数据需要核实
+
+调用：`feishu_add_doc_comment` `{ doc: "doxcnXXX", content: "这里的数据需要核实" }`
 
 ---
 
@@ -623,6 +939,48 @@ npm install
 > 把 `rec_aaa` 和 `rec_bbb` 这两条记录的状态都改成"已完成"
 
 调用：`feishu_base_update_records` `{ base_token: "bascnXXX", table_id: "任务表", json: "{\"record_id_list\":[\"rec_aaa\",\"rec_bbb\"],\"patch\":{\"状态\":\"已完成\"}}" }`
+
+---
+
+**按 ID 精确获取某条记录**
+> 帮我看看 `rec_aaa` 这条记录的详细内容
+
+调用：`feishu_base_get_record` `{ base_token: "bascnXXX", table_id: "任务表", record_ids: ["rec_aaa"] }`
+
+---
+
+**新建单条记录**
+> 在「任务表」里新建一条记录：任务名"修复登录 bug"，优先级 P0，状态"待处理"
+
+调用：`feishu_base_upsert_record` `{ base_token: "bascnXXX", table_id: "任务表", json: "{\"任务名\":\"修复登录 bug\",\"优先级\":\"P0\",\"状态\":\"待处理\"}" }`
+
+---
+
+**更新单条记录的某个字段**
+> 把 `rec_aaa` 的负责人改成张三（`ou_xxx`）
+
+调用：`feishu_base_upsert_record` `{ base_token: "bascnXXX", table_id: "任务表", json: "{\"负责人\":[{\"id\":\"ou_xxx\"}]}", record_id: "rec_aaa" }`
+
+---
+
+**删除记录**
+> 删除「任务表」里 `rec_aaa` 和 `rec_bbb` 这两条记录
+
+调用：`feishu_base_delete_records` `{ base_token: "bascnXXX", table_id: "任务表", record_ids: ["rec_aaa", "rec_bbb"] }`
+
+---
+
+**聚合统计：按状态分组计数**
+> 统计一下「任务表」里各个状态分别有多少条记录
+
+调用：`feishu_base_data_query` `{ base_token: "bascnXXX", dsl: "{\"table_id\":\"tblXXX\",\"dimensions\":[{\"field\":\"状态\"}],\"measures\":[{\"field\":\"任务名\",\"func\":\"COUNT\"}]}" }`
+
+---
+
+**聚合统计：求某字段总和**
+> 统计「销售表」各区域的销售额合计
+
+调用：`feishu_base_data_query` `{ base_token: "bascnXXX", dsl: "{\"table_id\":\"tblXXX\",\"dimensions\":[{\"field\":\"区域\"}],\"measures\":[{\"field\":\"销售额\",\"func\":\"SUM\"}]}" }`
 
 ---
 

@@ -70,12 +70,43 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "feishu_list_chats",
-      description: "搜索飞书群聊列表",
+      description: "搜索飞书群聊列表（需要关键词）",
       inputSchema: {
         type: "object",
         properties: {
           keyword: { type: "string", description: "搜索关键词（可选）" }
         }
+      }
+    },
+    {
+      name: "feishu_list_my_chats",
+      description: "列出我加入的群聊（无需关键词，按活跃时间排序），用于获取 chat_id 列表",
+      inputSchema: {
+        type: "object",
+        properties: {
+          count: { type: "number", description: "返回数量，默认 20，最大 100" },
+          exclude_muted: { type: "boolean", description: "是否排除已免打扰的群，默认 false" }
+        }
+      }
+    },
+    {
+      name: "feishu_batch_chat_summary",
+      description: "批量拉取多个群聊的最近消息并汇总，适合「帮我总结最近群消息」的场景。先用 feishu_list_my_chats 获取群列表，再传入 chat_ids 调用本工具",
+      inputSchema: {
+        type: "object",
+        properties: {
+          chat_ids: {
+            type: "array",
+            items: { type: "string" },
+            description: "群聊 ID 列表（oc_xxx），建议 5-20 个"
+          },
+          chat_names: {
+            type: "object",
+            description: "可选，chat_id 到群名的映射，如 {\"oc_xxx\": \"研发群\"}，由 feishu_list_my_chats 结果提供，用于让摘要显示群名而非 ID"
+          },
+          count_per_chat: { type: "number", description: "每个群拉取的消息条数，默认 10，最大 50" }
+        },
+        required: ["chat_ids"]
       }
     },
     {
@@ -99,6 +130,88 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           count: { type: "number", description: "回复数量，默认 50" }
         },
         required: ["message_id"]
+      }
+    },
+    {
+      name: "feishu_get_message",
+      description: "按消息 ID 批量获取消息详情（含表情回应）",
+      inputSchema: {
+        type: "object",
+        properties: {
+          message_ids: { type: "string", description: "消息 ID，逗号分隔，最多 50 条（om_xxx,om_yyy）" }
+        },
+        required: ["message_ids"]
+      }
+    },
+    {
+      name: "feishu_create_chat",
+      description: "创建飞书群聊，可邀请成员",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "群名称（公开群必填，最多 60 字）" },
+          user_ids: { type: "string", description: "邀请的用户 open_id，逗号分隔（最多 50 人）" },
+          description: { type: "string", description: "群描述（最多 100 字）" },
+          type: { type: "string", enum: ["private", "public"], description: "群类型，默认 private" }
+        }
+      }
+    },
+    {
+      name: "feishu_update_chat",
+      description: "更新群聊的名称或描述",
+      inputSchema: {
+        type: "object",
+        properties: {
+          chat_id: { type: "string", description: "群聊 ID（oc_xxx）" },
+          name: { type: "string", description: "新群名称" },
+          description: { type: "string", description: "新群描述" }
+        },
+        required: ["chat_id"]
+      }
+    },
+    {
+      name: "feishu_bookmark_message",
+      description: "收藏一条飞书消息",
+      inputSchema: {
+        type: "object",
+        properties: {
+          message_id: { type: "string", description: "消息 ID（om_xxx）" }
+        },
+        required: ["message_id"]
+      }
+    },
+    {
+      name: "feishu_list_bookmarks",
+      description: "查看我的飞书消息收藏列表",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page_size: { type: "number", description: "每页数量，默认 50，最大 50" }
+        }
+      }
+    },
+    {
+      name: "feishu_download_message_resource",
+      description: "下载消息中的图片或文件到本地",
+      inputSchema: {
+        type: "object",
+        properties: {
+          message_id: { type: "string", description: "消息 ID（om_xxx）" },
+          file_key: { type: "string", description: "资源 key（img_xxx 或 file_xxx）" },
+          type: { type: "string", enum: ["image", "file"], description: "资源类型" },
+          output: { type: "string", description: "本地保存路径（可选）" }
+        },
+        required: ["message_id", "file_key", "type"]
+      }
+    },
+    {
+      name: "feishu_get_user",
+      description: "获取飞书用户详细信息，不填 user_id 则查当前用户自己",
+      inputSchema: {
+        type: "object",
+        properties: {
+          user_id: { type: "string", description: "用户 open_id（ou_xxx），不填则查自己" }
+        }
       }
     },
     // ── 日历 ────────────────────────────────────────────────────────────────
@@ -171,6 +284,24 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         }
       }
     },
+    {
+      name: "feishu_update_event",
+      description: "更新日历事件的标题、时间或参会人（增量增减）",
+      inputSchema: {
+        type: "object",
+        properties: {
+          event_id: { type: "string", description: "事件 ID" },
+          summary: { type: "string", description: "新标题" },
+          start: { type: "string", description: "新开始时间（ISO 8601），须与 end 同时提供" },
+          end: { type: "string", description: "新结束时间（ISO 8601），须与 start 同时提供" },
+          description: { type: "string", description: "新描述" },
+          add_attendee_ids: { type: "string", description: "新增参会人 ID，逗号分隔" },
+          remove_attendee_ids: { type: "string", description: "移除参会人 ID，逗号分隔" },
+          calendar_id: { type: "string", description: "日历 ID，默认 primary" }
+        },
+        required: ["event_id"]
+      }
+    },
     // ── 文档 ────────────────────────────────────────────────────────────────
     {
       name: "feishu_search_docs",
@@ -212,6 +343,19 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         required: ["content"]
       }
     },
+    {
+      name: "feishu_update_doc",
+      description: "更新飞书文档内容（追加或覆盖，使用 Markdown）",
+      inputSchema: {
+        type: "object",
+        properties: {
+          doc: { type: "string", description: "文档 URL 或 token" },
+          content: { type: "string", description: "新内容（Markdown 格式）" },
+          command: { type: "string", enum: ["append", "overwrite"], description: "操作类型：append 追加到末尾，overwrite 覆盖全文，默认 append" }
+        },
+        required: ["doc", "content"]
+      }
+    },
     // ── 云盘 ────────────────────────────────────────────────────────────────
     {
       name: "feishu_drive_search",
@@ -250,6 +394,45 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           output: { type: "string", description: "本地保存路径" }
         },
         required: ["file_token", "output"]
+      }
+    },
+    {
+      name: "feishu_export_doc",
+      description: "将飞书文档/表格/多维表格导出为本地文件（PDF、DOCX、XLSX、Markdown 等）",
+      inputSchema: {
+        type: "object",
+        properties: {
+          token: { type: "string", description: "文档 token" },
+          doc_type: { type: "string", enum: ["doc","docx","sheet","bitable","slides"], description: "源文档类型" },
+          file_extension: { type: "string", enum: ["pdf","docx","xlsx","csv","markdown","pptx"], description: "导出格式" },
+          output_dir: { type: "string", description: "本地输出目录，默认当前目录" }
+        },
+        required: ["token", "doc_type", "file_extension"]
+      }
+    },
+    {
+      name: "feishu_create_folder",
+      description: "在飞书云盘中创建文件夹",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "文件夹名称" },
+          folder_token: { type: "string", description: "父文件夹 token，默认创建在根目录" }
+        },
+        required: ["name"]
+      }
+    },
+    {
+      name: "feishu_add_doc_comment",
+      description: "在飞书文档上添加评论",
+      inputSchema: {
+        type: "object",
+        properties: {
+          doc: { type: "string", description: "文档 URL 或 token" },
+          content: { type: "string", description: "评论内容（纯文本）" },
+          doc_type: { type: "string", enum: ["doc","docx","sheet","slides","file"], description: "文档类型，URL 可自动识别" }
+        },
+        required: ["doc", "content"]
       }
     },
     // ── 多维表格 Base ────────────────────────────────────────────────────────
@@ -334,6 +517,59 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         },
         required: ["base_token", "table_id", "json"]
       }
+    },
+    {
+      name: "feishu_base_get_record",
+      description: "按记录 ID 获取多维表格中的一条或多条记录详情",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID 或名称" },
+          record_ids: { type: "array", items: { type: "string" }, description: "记录 ID 列表（rec_xxx）" },
+          fields: { type: "array", items: { type: "string" }, description: "只返回指定字段" }
+        },
+        required: ["base_token", "table_id", "record_ids"]
+      }
+    },
+    {
+      name: "feishu_base_upsert_record",
+      description: "创建或更新多维表格中的单条记录。有 record_id 则更新，否则新建",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID 或名称" },
+          json: { type: "string", description: '字段 JSON，如 {"任务名":"写文档","状态":"Todo"}' },
+          record_id: { type: "string", description: "记录 ID（rec_xxx），有则更新，省略则新建" }
+        },
+        required: ["base_token", "table_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_delete_records",
+      description: "删除多维表格中的一条或多条记录（不可恢复，请谨慎）",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID 或名称" },
+          record_ids: { type: "array", items: { type: "string" }, description: "要删除的记录 ID 列表（rec_xxx）" }
+        },
+        required: ["base_token", "table_id", "record_ids"]
+      }
+    },
+    {
+      name: "feishu_base_data_query",
+      description: "对多维表格做聚合分析查询（分组统计、求和、Top N 等），使用 JSON DSL",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dsl: { type: "string", description: '查询 DSL JSON，如 {"table_id":"tblXXX","dimensions":[{"field":"状态"}],"measures":[{"field":"任务名","func":"COUNT"}]}' }
+        },
+        required: ["base_token", "dsl"]
+      }
     }
   ]
 }));
@@ -383,6 +619,66 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (keyword) cmd.push("--query", keyword);
         return await run(cmd);
       }
+      case "feishu_list_my_chats": {
+        const { count, exclude_muted } = args || {};
+        const cmd = ["im", "+chat-list", "--as", "user",
+                     "--sort", "active_time",
+                     "--page-size", String(Math.min(count || 20, 100)),
+                     "--format", "json"];
+        if (exclude_muted) cmd.push("--exclude-muted");
+        return await run(cmd);
+      }
+      case "feishu_batch_chat_summary": {
+        const { chat_ids, chat_names, count_per_chat } = args;
+        const perChat = Math.min(count_per_chat || 10, 50);
+
+        // 并发拉取所有群的消息
+        const results = await Promise.allSettled(
+          chat_ids.map(async (chat_id) => {
+            const { stdout } = await execFileAsync(
+              "lark-cli",
+              ["im", "+chat-messages-list", "--as", "user",
+               "--chat-id", chat_id,
+               "--page-size", String(perChat),
+               "--format", "json"],
+              { timeout: 30000, maxBuffer: 1024 * 1024 * 2 }
+            );
+            const data = JSON.parse(stdout);
+            const messages = data?.data?.messages || [];
+            return { chat_id, messages };
+          })
+        );
+
+        // 组装摘要文本
+        const lines = [];
+        for (const r of results) {
+          if (r.status === "rejected") {
+            lines.push(`[ERROR] ${r.reason?.message || "unknown"}\n`);
+            continue;
+          }
+          const { chat_id, messages } = r.value;
+          const chatLabel = (chat_names?.[chat_id]) ? `${chat_names[chat_id]} (${chat_id})` : chat_id;
+          if (messages.length === 0) {
+            lines.push(`## ${chatLabel}\n（暂无消息）\n`);
+            continue;
+          }
+          lines.push(`## ${chatLabel}（最近 ${messages.length} 条）`);
+          for (const msg of messages) {
+            const sender = msg.sender?.name || msg.sender?.id || "未知";
+            const time = msg.create_time || "";
+            // 去掉消息里的 HTML/XML 标签，保留纯文本
+            const text = (msg.content || "")
+              .replace(/<[^>]+>/g, "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 200);
+            lines.push(`- [${time}] ${sender}: ${text}`);
+          }
+          lines.push("");
+        }
+
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      }
       case "feishu_search_user": {
         const { query } = args;
         return await run(["contact", "+search-user", "--query", query]);
@@ -392,6 +688,53 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const cmd = ["im", "+threads-messages-list", "--as", "user",
                      "--thread", message_id];
         if (count) cmd.push("--page-size", String(count));
+        return await run(cmd);
+      }
+      case "feishu_get_message": {
+        const { message_ids } = args;
+        return await run(["im", "+messages-mget", "--as", "user",
+                          "--message-ids", message_ids]);
+      }
+      case "feishu_create_chat": {
+        const { name, user_ids, description, type } = args || {};
+        const cmd = ["im", "+chat-create", "--as", "user"];
+        if (name) cmd.push("--name", name);
+        if (user_ids) cmd.push("--users", user_ids);
+        if (description) cmd.push("--description", description);
+        if (type) cmd.push("--type", type);
+        return await run(cmd);
+      }
+      case "feishu_update_chat": {
+        const { chat_id, name, description } = args;
+        if (!name && !description) return error("需要提供 name 或 description");
+        const cmd = ["im", "+chat-update", "--as", "user", "--chat-id", chat_id];
+        if (name) cmd.push("--name", name);
+        if (description) cmd.push("--description", description);
+        return await run(cmd);
+      }
+      case "feishu_bookmark_message": {
+        const { message_id } = args;
+        return await run(["im", "+flag-create", "--as", "user",
+                          "--message-id", message_id]);
+      }
+      case "feishu_list_bookmarks": {
+        const { page_size } = args || {};
+        const cmd = ["im", "+flag-list", "--as", "user"];
+        if (page_size) cmd.push("--page-size", String(page_size));
+        return await run(cmd);
+      }
+      case "feishu_download_message_resource": {
+        const { message_id, file_key, type, output } = args;
+        const cmd = ["im", "+messages-resources-download", "--as", "user",
+                     "--message-id", message_id, "--file-key", file_key,
+                     "--type", type];
+        if (output) cmd.push("--output", output);
+        return await run(cmd);
+      }
+      case "feishu_get_user": {
+        const { user_id } = args || {};
+        const cmd = ["contact", "+get-user", "--as", "user"];
+        if (user_id) cmd.push("--user-id", user_id);
         return await run(cmd);
       }
       // ── 日历 ──────────────────────────────────────────────────────────────
@@ -437,6 +780,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (end) cmd.push("--end", end);
         return await run(cmd);
       }
+      case "feishu_update_event": {
+        const { event_id, summary, start, end, description,
+                add_attendee_ids, remove_attendee_ids, calendar_id } = args;
+        const cmd = ["calendar", "+update", "--as", "user", "--event-id", event_id];
+        if (summary) cmd.push("--summary", summary);
+        if (start) cmd.push("--start", start);
+        if (end) cmd.push("--end", end);
+        if (description) cmd.push("--description", description);
+        if (add_attendee_ids) cmd.push("--add-attendee-ids", add_attendee_ids);
+        if (remove_attendee_ids) cmd.push("--remove-attendee-ids", remove_attendee_ids);
+        if (calendar_id) cmd.push("--calendar-id", calendar_id);
+        return await run(cmd);
+      }
       // ── 文档 ──────────────────────────────────────────────────────────────
       case "feishu_search_docs": {
         const { query, doc_types, mine, page_size } = args;
@@ -461,6 +817,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parent_token) cmd.push("--parent-token", parent_token);
         return await run(cmd);
       }
+      case "feishu_update_doc": {
+        const { doc, content, command } = args;
+        return await run(["docs", "+update", "--as", "user",
+                          "--doc", doc,
+                          "--command", command || "append",
+                          "--doc-format", "markdown",
+                          "--content", content]);
+      }
       // ── 云盘 ──────────────────────────────────────────────────────────────
       case "feishu_drive_search": {
         const { query, doc_types, mine, created_since } = args;
@@ -481,6 +845,29 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const { file_token, output } = args;
         return await run(["drive", "+download", "--as", "user",
                           "--file-token", file_token, "--output", output]);
+      }
+      case "feishu_export_doc": {
+        const { token, doc_type, file_extension, output_dir } = args;
+        const cmd = ["drive", "+export", "--as", "user",
+                     "--token", token,
+                     "--doc-type", doc_type,
+                     "--file-extension", file_extension];
+        if (output_dir) cmd.push("--output-dir", output_dir);
+        return await run(cmd);
+      }
+      case "feishu_create_folder": {
+        const { name, folder_token } = args;
+        const cmd = ["drive", "+create-folder", "--as", "user", "--name", name];
+        if (folder_token) cmd.push("--folder-token", folder_token);
+        return await run(cmd);
+      }
+      case "feishu_add_doc_comment": {
+        const { doc, content, doc_type } = args;
+        const cmd = ["drive", "+add-comment", "--as", "user",
+                     "--doc", doc, "--content", content,
+                     "--full-comment"];
+        if (doc_type) cmd.push("--type", doc_type);
+        return await run(cmd);
       }
       // ── 多维表格 Base ──────────────────────────────────────────────────────
       case "feishu_base_list_tables": {
@@ -526,6 +913,36 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return await run(["base", "+record-batch-update", "--as", "user",
                           "--base-token", base_token, "--table-id", table_id,
                           "--json", json]);
+      }
+      case "feishu_base_get_record": {
+        const { base_token, table_id, record_ids, fields } = args;
+        const cmd = ["base", "+record-get", "--as", "user",
+                     "--base-token", base_token, "--table-id", table_id,
+                     "--format", "markdown"];
+        for (const id of record_ids) cmd.push("--record-id", id);
+        if (fields) for (const f of fields) cmd.push("--field-id", f);
+        return await run(cmd);
+      }
+      case "feishu_base_upsert_record": {
+        const { base_token, table_id, json, record_id } = args;
+        const cmd = ["base", "+record-upsert", "--as", "user",
+                     "--base-token", base_token, "--table-id", table_id,
+                     "--json", json];
+        if (record_id) cmd.push("--record-id", record_id);
+        return await run(cmd);
+      }
+      case "feishu_base_delete_records": {
+        const { base_token, table_id, record_ids } = args;
+        const cmd = ["base", "+record-delete", "--as", "user",
+                     "--base-token", base_token, "--table-id", table_id,
+                     "--yes"];
+        for (const id of record_ids) cmd.push("--record-id", id);
+        return await run(cmd);
+      }
+      case "feishu_base_data_query": {
+        const { base_token, dsl } = args;
+        return await run(["base", "+data-query", "--as", "user",
+                          "--base-token", base_token, "--dsl", dsl]);
       }
       default: return error(`未知工具: ${name}`);
     }
