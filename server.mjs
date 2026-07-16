@@ -1300,6 +1300,49 @@ json 格式: {"fields":{"字段名":"值"},"attachments":{"附件字段":["./文
         },
         required: ["title"]
       }
+    },
+    // ── 画板 Whiteboard ─────────────────────────────────────────────────────
+    {
+      name: "feishu_whiteboard_query",
+      description: `查询飞书画板内容，可导出为预览图片、SVG、代码(mermaid/plantuml)或原始节点结构。
+output_as 选项:
+  - image: 导出为 PNG 预览图（需指定 output 目录）
+  - svg: 导出为 SVG 矢量图
+  - code: 导出为 mermaid/plantuml 代码文本
+  - raw: 导出为原始节点 JSON 结构
+不指定 output 时（svg/code/raw），直接输出到 stdout。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          whiteboard_token: { type: "string", description: "画板 token（从画板 URL 中获取，或通过文档读取嵌入画板 token）" },
+          output_as: { type: "string", enum: ["image", "svg", "code", "raw"], description: "导出格式: image(PNG图片) | svg(矢量图) | code(mermaid/plantuml代码) | raw(原始JSON节点)" },
+          output: { type: "string", description: "输出目录路径（output_as=image 时必填，其他格式可选）" }
+        },
+        required: ["whiteboard_token", "output_as"]
+      }
+    },
+    {
+      name: "feishu_whiteboard_update",
+      description: `更新飞书画板内容。支持多种输入格式写入画板。
+input_format 选项:
+  - mermaid: 用 Mermaid 语法描述流程图/时序图/类图等
+  - plantuml: 用 PlantUML 语法描述 UML 图
+  - svg: 用 SVG 矢量图形写入
+  - raw: 用画板原始节点 JSON 结构写入
+overwrite=true 会先清空画板再写入；默认 false 为追加模式。
+source 参数传入图表内容文本，或用 @filepath 从文件读取。
+示例(mermaid流程图): input_format="mermaid" source="graph TD; A-->B; B-->C;"
+示例(plantuml): input_format="plantuml" source="@startuml\\nAlice -> Bob: Hello\\n@enduml"`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          whiteboard_token: { type: "string", description: "画板 token（需要编辑权限）" },
+          input_format: { type: "string", enum: ["raw", "plantuml", "mermaid", "svg"], description: "输入数据格式: raw | plantuml | mermaid | svg" },
+          source: { type: "string", description: "画板内容数据。直接传文本，或用 @文件路径 从文件读取" },
+          overwrite: { type: "boolean", description: "是否覆盖（true=清空后写入，false=追加，默认 false）" }
+        },
+        required: ["whiteboard_token", "input_format", "source"]
+      }
     }
   ]
 }));
@@ -2093,6 +2136,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const { title } = args;
         return await run(["base", "+title-resolve", "--as", "user",
                           "--title", title]);
+      }
+      // ── 画板 Whiteboard ────────────────────────────────────────────────────
+      case "feishu_whiteboard_query": {
+        const { whiteboard_token, output_as, output } = args;
+        const cmd = ["whiteboard", "+query", "--as", "user",
+                     "--whiteboard-token", whiteboard_token,
+                     "--output_as", output_as];
+        if (output) cmd.push("--output", output);
+        return await run(cmd);
+      }
+      case "feishu_whiteboard_update": {
+        const { whiteboard_token, input_format, source, overwrite } = args;
+        const cmd = ["whiteboard", "+update", "--as", "user",
+                     "--whiteboard-token", whiteboard_token,
+                     "--input_format", input_format,
+                     "--source", source];
+        if (overwrite) cmd.push("--overwrite");
+        return await run(cmd);
       }
       default: return error(`未知工具: ${name}`);
     }
