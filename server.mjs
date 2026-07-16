@@ -455,7 +455,424 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     // ── 多维表格 Base ────────────────────────────────────────────────────────
     {
       name: "feishu_base_list_tables",
-      description: "列出多维表格（Base）中的所有数据表",
+      description: `列出多维表格（Base）中的所有数据表。返回每张表的 table_id 和名称。
+示例返回: {"tables":[{"id":"tblXXX","name":"任务表"}],"total":1}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token（如 SYs2bkv8OayUEOsi8AscvXvCnva），可从 URL 中获取或通过 feishu_base_url_resolve 解析" }
+        },
+        required: ["base_token"]
+      }
+    },
+    {
+      name: "feishu_base_list_fields",
+      description: `列出多维表格某张数据表的所有字段（列）信息，包含字段 ID、名称、类型和配置。
+用途：写入记录前先调用此工具确认字段名和类型，避免写入错误。
+示例返回: {"fields":[{"id":"fldXXX","name":"标题","type":"text"},{"id":"fldYYY","name":"状态","type":"select","options":[...]}]}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或数据表名称" }
+        },
+        required: ["base_token", "table_id"]
+      }
+    },
+    {
+      name: "feishu_base_list_records",
+      description: `列出多维表格数据表中的记录，支持筛选、排序和分页。默认返回 100 条。
+筛选 filter_json 格式: {"logic":"and","conditions":[["字段名","操作符","值"]]}
+  操作符: ==, !=, >, <, >=, <=, contains, notContains, isEmpty, isNotEmpty
+排序 sort_json 格式: [{"field":"字段名","desc":true}]
+示例: filter_json='{"logic":"and","conditions":[["状态","==","待办"]]}' sort_json='[{"field":"创建时间","desc":true}]'`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或名称" },
+          filter_json: { type: "string", description: '筛选条件 JSON。格式: {"logic":"and"|"or","conditions":[["字段名","操作符","值"]]}。操作符: ==, !=, >, <, >=, <=, contains, notContains, isEmpty, isNotEmpty' },
+          sort_json: { type: "string", description: '排序 JSON 数组。格式: [{"field":"字段名","desc":true|false}]。可多字段排序' },
+          fields: { type: "array", items: { type: "string" }, description: "只返回指定字段名列表（投影），如 [\"标题\",\"状态\"]" },
+          limit: { type: "number", description: "返回数量，1-200，默认 100" },
+          offset: { type: "number", description: "分页偏移量，默认 0" }
+        },
+        required: ["base_token", "table_id"]
+      }
+    },
+    {
+      name: "feishu_base_search_records",
+      description: `在多维表格中按关键词搜索记录，需指定搜索哪些字段。
+适用于模糊匹配场景，如搜索名称包含某关键词的记录。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或名称" },
+          keyword: { type: "string", description: "搜索关键词" },
+          search_fields: { type: "array", items: { type: "string" }, description: "在哪些字段中搜索，传字段名列表，如 [\"标题\",\"描述\"]" },
+          fields: { type: "array", items: { type: "string" }, description: "只返回指定字段（投影）" },
+          limit: { type: "number", description: "返回数量，默认 10，最大 200" }
+        },
+        required: ["base_token", "table_id", "keyword", "search_fields"]
+      }
+    },
+    {
+      name: "feishu_base_create_records",
+      description: `在多维表格中批量创建记录，单次最多 200 条。
+json 格式: {"fields":["字段1","字段2"],"rows":[["值1","值2"],["值3","值4"]]}
+字段值格式要求:
+  - text: 纯字符串 "hello"
+  - number: 数字 123 或 3.14
+  - select/multiSelect: 选项名字符串 "待办"，多选传数组 ["A","B"]
+  - datetime: "YYYY-MM-DD HH:mm:ss" 格式，如 "2026-07-20 18:00:00"
+  - checkbox: true/false
+  - user: [{"id":"ou_xxx"}]（用户 open_id）
+  - link: 关联记录 ID 字符串或数组
+示例: {"fields":["任务名","状态","截止日期"],"rows":[["写文档","待办","2026-08-01 00:00:00"],["测试","完成","2026-07-20 12:00:00"]]}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或名称" },
+          json: { type: "string", description: '批量创建 JSON。格式: {"fields":["字段名1","字段名2"],"rows":[["行1值1","行1值2"],["行2值1","行2值2"]]}。最多 200 行' }
+        },
+        required: ["base_token", "table_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_update_records",
+      description: `在多维表格中批量更新记录。注意：同一个 patch 会应用到所有目标记录（适合批量改状态等场景）。
+如需逐行不同值，请多次调用 feishu_base_upsert_record。
+json 格式: {"record_id_list":["recXXX","recYYY"],"patch":{"字段名":"新值"}}
+示例: {"record_id_list":["recabc123"],"patch":{"状态":"完成","优先级":"低"}}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或名称" },
+          json: { type: "string", description: '批量更新 JSON。格式: {"record_id_list":["recXXX"],"patch":{"字段名":"新值"}}。patch 中只传需要修改的字段' }
+        },
+        required: ["base_token", "table_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_get_record",
+      description: `按记录 ID 获取多维表格中一条或多条记录的完整字段值。
+用途：查看记录详情、确认写入结果、获取附件 file_token 等。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或名称" },
+          record_ids: { type: "array", items: { type: "string" }, description: "记录 ID 列表，如 [\"recXXX\",\"recYYY\"]" },
+          fields: { type: "array", items: { type: "string" }, description: "只返回指定字段名（可选投影）" }
+        },
+        required: ["base_token", "table_id", "record_ids"]
+      }
+    },
+    {
+      name: "feishu_base_upsert_record",
+      description: `创建或更新多维表格中的单条记录。
+- 不传 record_id → 创建新记录
+- 传 record_id → 更新该记录（只更新 json 中包含的字段）
+json 格式: {"字段名1":"值1","字段名2":"值2"}
+字段值格式:
+  - text: "字符串"
+  - number: 数字
+  - select: "选项名"
+  - datetime: "2026-07-20 18:00:00"
+  - checkbox: true/false
+  - user: [{"id":"ou_xxx"}]
+示例(创建): json='{"任务名":"写文档","状态":"待办","优先级":"高"}'
+示例(更新): json='{"状态":"完成"}' record_id='recXXX'`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或名称" },
+          json: { type: "string", description: '字段键值对 JSON。格式: {"字段名":"值"}。只传需要设置/修改的字段' },
+          record_id: { type: "string", description: "记录 ID（如 recXXX）。传入则更新该记录，不传则创建新记录" }
+        },
+        required: ["base_token", "table_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_delete_records",
+      description: "删除多维表格中的一条或多条记录。⚠️ 不可恢复，请确认目标后再调用。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或名称" },
+          record_ids: { type: "array", items: { type: "string" }, description: "要删除的记录 ID 列表，如 [\"recXXX\",\"recYYY\"]" }
+        },
+        required: ["base_token", "table_id", "record_ids"]
+      }
+    },
+    {
+      name: "feishu_base_data_query",
+      description: `对多维表格做服务端聚合分析查询（分组统计、求和、计数、Top N 等）。
+DSL 格式: {"table_name":"表名","dimensions":[{"field_name":"分组字段"}],"measures":[{"field_name":"指标字段","func":"聚合函数"}]}
+聚合函数 func: SUM, COUNT, COUNTA, MAX, MIN, AVERAGE
+dimensions: 分组维度字段列表（可多个）
+measures: 指标度量字段列表（可多个）
+可选: filter（筛选条件）, sort（排序）, limit（限制行数）
+示例: {"table_name":"订单表","dimensions":[{"field_name":"产品类型"}],"measures":[{"field_name":"金额","func":"SUM"}]}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dsl: { type: "string", description: '聚合查询 DSL JSON。必须包含 table_name（或 table_id）和至少一个 dimensions 或 measures' }
+        },
+        required: ["base_token", "dsl"]
+      }
+    },
+    {
+      name: "feishu_base_create",
+      description: `创建一个新的飞书多维表格（Base）。可同时指定初始数据表名称和字段结构。
+推荐同时传 table_name + fields 一次性创建带结构的 Base。
+fields 字段 JSON 数组格式（每个元素是一个字段定义对象）:
+  - text: {"name":"标题","type":"text"}
+  - number: {"name":"金额","type":"number"}
+  - select: {"name":"状态","type":"select","options":[{"name":"待办"},{"name":"完成"}]}
+  - multiSelect: {"name":"标签","type":"select","multiple":true,"options":[{"name":"A"},{"name":"B"}]}
+  - datetime: {"name":"日期","type":"datetime"}
+  - checkbox: {"name":"已完成","type":"checkbox"}
+  - user(人员): {"name":"负责人","type":"user"}
+  - attachment: {"name":"附件","type":"attachment"}
+完整示例: fields='[{"name":"标题","type":"text"},{"name":"状态","type":"select","options":[{"name":"待办"},{"name":"进行中"},{"name":"完成"}]},{"name":"截止日期","type":"datetime"}]'`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "多维表格名称（必填）" },
+          table_name: { type: "string", description: "初始数据表名称。配合 fields 使用可定制表结构，不传则创建默认结构表" },
+          fields: { type: "string", description: '字段定义 JSON 数组字符串。支持类型: text, number, select, datetime, checkbox, user, attachment, link, auto_number, location, created_at, updated_at, created_by, updated_by' },
+          folder_token: { type: "string", description: "目标文件夹 token（可选，不传则创建在云盘根目录）" },
+          time_zone: { type: "string", description: "时区，如 Asia/Shanghai（推荐传入）" }
+        },
+        required: ["name"]
+      }
+    },
+    {
+      name: "feishu_base_copy",
+      description: `复制一个已有的多维表格。可选仅复制结构不含数据（适合做模板）。
+返回新 Base 的 base_token 和 URL。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "源多维表格 app_token（要复制的 Base）" },
+          name: { type: "string", description: "新多维表格名称（可选，默认为原名+副本）" },
+          folder_token: { type: "string", description: "目标文件夹 token（可选）" },
+          without_content: { type: "boolean", description: "true=仅复制结构不含数据，false=完整复制（默认）" },
+          time_zone: { type: "string", description: "时区，如 Asia/Shanghai" }
+        },
+        required: ["base_token"]
+      }
+    },
+    {
+      name: "feishu_base_create_table",
+      description: `在已有多维表格中创建一张新数据表。可同时通过 fields 定义字段结构。
+fields 格式同 feishu_base_create 中的 fields 参数。
+示例: name="Bug跟踪" fields='[{"name":"Bug标题","type":"text"},{"name":"严重性","type":"select","options":[{"name":"P0"},{"name":"P1"},{"name":"P2"}]},{"name":"已修复","type":"checkbox"}]'`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          name: { type: "string", description: "新数据表名称" },
+          fields: { type: "string", description: "字段定义 JSON 数组字符串（可选，不传则创建默认结构）" }
+        },
+        required: ["base_token", "name"]
+      }
+    },
+    {
+      name: "feishu_base_update_table",
+      description: "重命名多维表格中的数据表。只能修改名称，不能修改结构。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或当前表名" },
+          name: { type: "string", description: "新的数据表名称" }
+        },
+        required: ["base_token", "table_id", "name"]
+      }
+    },
+    {
+      name: "feishu_base_delete_table",
+      description: "删除多维表格中的数据表。⚠️ 不可恢复，表中所有记录、视图、表单都会被删除。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" }
+        },
+        required: ["base_token", "table_id"]
+      }
+    },
+    {
+      name: "feishu_base_create_field",
+      description: `在多维表格的数据表中创建新字段（列）。
+json 字段定义格式（按类型）:
+  - text(文本): {"name":"备注","type":"text"}
+  - number(数字): {"name":"金额","type":"number","formatter":"0.00"}
+  - select(单选): {"name":"状态","type":"select","options":[{"name":"待办"},{"name":"完成"}]}
+  - select+multiple(多选): {"name":"标签","type":"select","multiple":true,"options":[{"name":"前端"},{"name":"后端"}]}
+  - datetime(日期): {"name":"截止日期","type":"datetime"}
+  - checkbox(复选): {"name":"已完成","type":"checkbox"}
+  - user(人员): {"name":"负责人","type":"user"}
+  - user+multiple(多人): {"name":"参与者","type":"user","multiple":true}
+  - attachment(附件): {"name":"文件","type":"attachment"}
+  - link(关联): {"name":"关联任务","type":"link","link_table":"tblXXX"}
+  - auto_number(自增): {"name":"编号","type":"auto_number"}
+  - location(地理位置): {"name":"地点","type":"location"}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          json: { type: "string", description: "字段定义 JSON 对象字符串（必须包含 name 和 type）" }
+        },
+        required: ["base_token", "table_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_update_field",
+      description: `更新多维表格数据表中的字段定义。使用 PUT 语义，需传完整字段定义（不是增量）。
+建议流程: 先用 feishu_base_get_field 获取当前定义 → 修改需要的部分 → 传入完整 JSON。
+示例: 将字段改名并新增选项: {"name":"新状态","type":"select","options":[{"name":"待办"},{"name":"进行中"},{"name":"完成"},{"name":"已取消"}]}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          field_id: { type: "string", description: "字段 ID（如 fldXXX）或字段名" },
+          json: { type: "string", description: "完整字段定义 JSON 字符串（必须包含 name 和 type，以及所有配置项）" }
+        },
+        required: ["base_token", "table_id", "field_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_delete_field",
+      description: "删除多维表格数据表中的字段（列）。⚠️ 不可恢复，该字段下所有数据都会丢失。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          field_id: { type: "string", description: "字段 ID（如 fldXXX）或字段名" }
+        },
+        required: ["base_token", "table_id", "field_id"]
+      }
+    },
+    {
+      name: "feishu_base_get_field",
+      description: "获取多维表格某个字段的详细定义（类型、选项、配置等）。常用于更新字段前获取当前完整定义。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          field_id: { type: "string", description: "字段 ID（如 fldXXX）或字段名" }
+        },
+        required: ["base_token", "table_id", "field_id"]
+      }
+    },
+    // ── 视图 View ───────────────────────────────────────────────────────────
+    {
+      name: "feishu_base_list_views",
+      description: "列出多维表格数据表中的所有视图（含视图 ID、名称和类型）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" }
+        },
+        required: ["base_token", "table_id"]
+      }
+    },
+    {
+      name: "feishu_base_get_view",
+      description: "获取指定视图的详情配置（筛选、排序、分组、可见字段等）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          view_id: { type: "string", description: "视图 ID（如 vewXXX）或视图名称" }
+        },
+        required: ["base_token", "table_id", "view_id"]
+      }
+    },
+    {
+      name: "feishu_base_create_view",
+      description: `在数据表中创建新视图。
+json 格式: {"name":"视图名称","type":"视图类型"}
+视图类型 type: grid(表格,默认) | kanban(看板) | gallery(画廊) | calendar(日历) | gantt(甘特图)
+示例: {"name":"按状态看板","type":"kanban"}
+注意: form 类型不走此接口，用 feishu_base_form_create 创建表单视图。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          json: { type: "string", description: '视图定义 JSON。格式: {"name":"视图名","type":"grid|kanban|gallery|calendar|gantt"}' }
+        },
+        required: ["base_token", "table_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_delete_view",
+      description: "删除数据表中的视图。⚠️ 不可恢复。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          view_id: { type: "string", description: "视图 ID（如 vewXXX）或视图名称" }
+        },
+        required: ["base_token", "table_id", "view_id"]
+      }
+    },
+    {
+      name: "feishu_base_view_set_filter",
+      description: `设置视图的筛选条件。
+json 格式: {"logic":"and|or","conditions":[["字段名","操作符","值"]]}
+操作符: ==, !=, >, <, >=, <=, contains, notContains, isEmpty, isNotEmpty
+多条件示例: {"logic":"and","conditions":[["状态","==","待办"],["优先级","==","高"]]}
+清空筛选: {"logic":"and","conditions":[]}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          view_id: { type: "string", description: "视图 ID（如 vewXXX）或视图名称" },
+          json: { type: "string", description: '筛选条件 JSON。格式见工具描述' }
+        },
+        required: ["base_token", "table_id", "view_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_view_set_sort",
+      description: `设置视图的排序规则（最多 10 个排序条件）。
+json 格式: {"sort_config":[{"field":"字段名","desc":true|false}]}
+示例(按优先级降序+日期升序): {"sort_config":[{"field":"优先级","desc":true},{"field":"创建时间","desc":false}]}
+清空排序: {"sort_config":[]}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          view_id: { type: "string", description: "视图 ID（如 vewXXX）或视图名称" },
+          json: { type: "string", description: '排序规则 JSON。格式: {"sort_config":[{"field":"字段名","desc":true}]}' }
+        },
+        required: ["base_token", "table_id", "view_id", "json"]
+      }
+    },
+    // ── 仪表盘 Dashboard ────────────────────────────────────────────────────
+    {
+      name: "feishu_base_dashboard_list",
+      description: "列出多维表格中的所有仪表盘（返回 dashboard_id 和名称）。",
       inputSchema: {
         type: "object",
         properties: {
@@ -465,127 +882,423 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       }
     },
     {
-      name: "feishu_base_list_fields",
-      description: "列出多维表格某张表的字段信息",
+      name: "feishu_base_dashboard_create",
+      description: "在多维表格中创建新仪表盘。返回 dashboard_id，后续用于创建图表组件。",
       inputSchema: {
         type: "object",
         properties: {
           base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" }
+          name: { type: "string", description: "仪表盘名称" }
+        },
+        required: ["base_token", "name"]
+      }
+    },
+    {
+      name: "feishu_base_dashboard_delete",
+      description: "删除仪表盘及其所有组件。⚠️ 不可恢复。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dashboard_id: { type: "string", description: "仪表盘 ID（由 dashboard_create 或 dashboard_list 返回）" }
+        },
+        required: ["base_token", "dashboard_id"]
+      }
+    },
+    {
+      name: "feishu_base_dashboard_block_list",
+      description: "列出仪表盘中的所有组件（图表/指标卡/文本等），返回 block_id、名称和类型。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dashboard_id: { type: "string", description: "仪表盘 ID" }
+        },
+        required: ["base_token", "dashboard_id"]
+      }
+    },
+    {
+      name: "feishu_base_dashboard_block_create",
+      description: `在仪表盘中创建图表组件。
+type 组件类型: column(柱状图) | bar(条形图) | line(折线图) | pie(饼图) | ring(环形图) | area(面积图) | combo(组合图) | scatter(散点图) | funnel(漏斗图) | wordCloud(词云) | radar(雷达图) | statistics(指标卡) | text(文本)
+data_config 数据配置示例:
+  - 指标卡(统计总数): {"table_name":"任务表","count_all":true}
+  - 文本: {"text":"# 标题文字"}
+  - 图表: 需要 table_name + dimensions(维度) + metrics(指标)
+注意: data_config 中使用表名和字段名（不是 ID）。创建前先确认真实表名和字段名。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dashboard_id: { type: "string", description: "仪表盘 ID" },
+          name: { type: "string", description: "组件显示名称" },
+          type: { type: "string", description: "组件类型: column|bar|line|pie|ring|area|combo|scatter|funnel|wordCloud|radar|statistics|text" },
+          data_config: { type: "string", description: "数据配置 JSON 字符串，定义数据源表和指标维度" }
+        },
+        required: ["base_token", "dashboard_id", "name", "type", "data_config"]
+      }
+    },
+    {
+      name: "feishu_base_dashboard_block_update",
+      description: "更新仪表盘组件的名称、类型或数据配置。只传需要修改的字段。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dashboard_id: { type: "string", description: "仪表盘 ID" },
+          block_id: { type: "string", description: "组件 ID（由 block_create 或 block_list 返回）" },
+          name: { type: "string", description: "新组件名称（可选）" },
+          type: { type: "string", description: "新组件类型（可选）" },
+          data_config: { type: "string", description: "新数据配置 JSON（可选）" }
+        },
+        required: ["base_token", "dashboard_id", "block_id"]
+      }
+    },
+    {
+      name: "feishu_base_dashboard_block_delete",
+      description: "删除仪表盘中的单个组件。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dashboard_id: { type: "string", description: "仪表盘 ID" },
+          block_id: { type: "string", description: "组件 ID" }
+        },
+        required: ["base_token", "dashboard_id", "block_id"]
+      }
+    },
+    {
+      name: "feishu_base_dashboard_block_get_data",
+      description: "获取仪表盘图表组件的计算结果数据（实际展示的数据，非配置）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          dashboard_id: { type: "string", description: "仪表盘 ID" },
+          block_id: { type: "string", description: "组件 ID" }
+        },
+        required: ["base_token", "dashboard_id", "block_id"]
+      }
+    },
+    // ── 自动化 Workflow ──────────────────────────────────────────────────────
+    {
+      name: "feishu_base_workflow_list",
+      description: "列出多维表格中的所有自动化流程（返回 workflow_id、名称和启用状态）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          status: { type: "string", enum: ["enabled", "disabled"], description: "按状态筛选（可选）：enabled=已启用, disabled=已禁用" }
+        },
+        required: ["base_token"]
+      }
+    },
+    {
+      name: "feishu_base_workflow_get",
+      description: "获取自动化流程的完整定义（含触发条件和所有步骤 steps）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          workflow_id: { type: "string", description: "流程 ID（如 wkfXXX，由 workflow_list 返回）" }
+        },
+        required: ["base_token", "workflow_id"]
+      }
+    },
+    {
+      name: "feishu_base_workflow_create",
+      description: `创建新的自动化流程。创建后默认为禁用状态，需调用 feishu_base_workflow_enable 启用。json 必须包含 client_token(唯一标识)、title、steps(步骤数组)。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          json: { type: "string", description: "workflow 完整定义 JSON（含 client_token、title、steps）" }
+        },
+        required: ["base_token", "json"]
+      }
+    },
+    {
+      name: "feishu_base_workflow_update",
+      description: "更新自动化流程的完整定义（替换 title 和/或 steps）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          workflow_id: { type: "string", description: "流程 ID（如 wkfXXX）" },
+          json: { type: "string", description: "新的 workflow 完整定义 JSON" }
+        },
+        required: ["base_token", "workflow_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_workflow_enable",
+      description: "启用一个自动化流程（使其生效运行）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          workflow_id: { type: "string", description: "流程 ID（如 wkfXXX）" }
+        },
+        required: ["base_token", "workflow_id"]
+      }
+    },
+    {
+      name: "feishu_base_workflow_disable",
+      description: "禁用一个自动化流程（暂停运行）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          workflow_id: { type: "string", description: "流程 ID（如 wkfXXX）" }
+        },
+        required: ["base_token", "workflow_id"]
+      }
+    },
+    // ── 表单 Form ───────────────────────────────────────────────────────────
+    {
+      name: "feishu_base_form_list",
+      description: "列出数据表中的所有表单（返回 form_id 和名称）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" }
         },
         required: ["base_token", "table_id"]
       }
     },
     {
-      name: "feishu_base_list_records",
-      description: "列出多维表格数据表中的记录，支持过滤和排序",
+      name: "feishu_base_form_create",
+      description: "在数据表中创建表单（用于收集数据）。返回 form_id 和分享链接。",
       inputSchema: {
         type: "object",
         properties: {
           base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" },
-          filter_json: { type: "string", description: '过滤条件 JSON，如 {"logic":"and","conditions":[["Status","==","Todo"]]}' },
-          sort_json: { type: "string", description: '排序 JSON，如 [{"field":"Updated","desc":true}]' },
-          fields: { type: "array", items: { type: "string" }, description: "只返回指定字段（字段名列表）" },
-          limit: { type: "number", description: "返回数量，最大 200，默认 100" },
-          offset: { type: "number", description: "分页偏移，默认 0" }
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          name: { type: "string", description: "表单名称" },
+          description: { type: "string", description: "表单描述（可选，纯文本或 markdown 链接）" }
         },
-        required: ["base_token", "table_id"]
+        required: ["base_token", "table_id", "name"]
       }
     },
     {
-      name: "feishu_base_search_records",
-      description: "在多维表格中按关键词搜索记录",
+      name: "feishu_base_form_get",
+      description: "获取表单基本信息（名称、描述、分享链接等）。",
       inputSchema: {
         type: "object",
         properties: {
           base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" },
-          keyword: { type: "string", description: "搜索关键词" },
-          search_fields: { type: "array", items: { type: "string" }, description: "在哪些字段中搜索（字段名列表）" },
-          fields: { type: "array", items: { type: "string" }, description: "只返回指定字段" },
-          limit: { type: "number", description: "返回数量，默认 10，最大 200" }
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          form_id: { type: "string", description: "表单 ID" }
         },
-        required: ["base_token", "table_id", "keyword", "search_fields"]
+        required: ["base_token", "table_id", "form_id"]
       }
     },
     {
-      name: "feishu_base_create_records",
-      description: "在多维表格中批量创建记录（最多 200 条）",
+      name: "feishu_base_form_detail",
+      description: "通过分享 token 获取表单完整详情（含题目列表、必填项）。提交前先调用此接口。",
       inputSchema: {
         type: "object",
         properties: {
-          base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" },
-          json: { type: "string", description: '批量创建 JSON，格式 {"fields":["Name","Status"],"rows":[["Task A","Todo"]]}' }
+          share_token: { type: "string", description: "表单分享 token（如 shrXXX，从分享链接提取）" }
         },
-        required: ["base_token", "table_id", "json"]
+        required: ["share_token"]
       }
     },
     {
-      name: "feishu_base_update_records",
-      description: "在多维表格中批量更新记录（同一 patch 应用于所有目标记录）",
+      name: "feishu_base_form_submit",
+      description: `提交表单数据。提交前请先调用 feishu_base_form_detail 了解题目。
+json 格式: {"fields":{"字段名":"值"},"attachments":{"附件字段":["./文件路径"]}}
+示例(无附件): {"fields":{"满意度":5,"评价":"很好"}}
+示例(有附件): {"fields":{"姓名":"张三"},"attachments":{"简历":["./resume.pdf"]}}`,
       inputSchema: {
         type: "object",
         properties: {
-          base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" },
-          json: { type: "string", description: '批量更新 JSON，格式 {"record_id_list":["rec_xxx"],"patch":{"Status":"Done"}}' }
+          share_token: { type: "string", description: "表单分享 token（如 shrXXX）" },
+          json: { type: "string", description: '提交数据 JSON。格式: {"fields":{...},"attachments":{...}}' },
+          base_token: { type: "string", description: "Base token（含附件时必填）" }
         },
-        required: ["base_token", "table_id", "json"]
+        required: ["share_token", "json"]
       }
     },
     {
-      name: "feishu_base_get_record",
-      description: "按记录 ID 获取多维表格中的一条或多条记录详情",
+      name: "feishu_base_form_delete",
+      description: "删除表单。⚠️ 不可恢复。",
       inputSchema: {
         type: "object",
         properties: {
           base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" },
-          record_ids: { type: "array", items: { type: "string" }, description: "记录 ID 列表（rec_xxx）" },
-          fields: { type: "array", items: { type: "string" }, description: "只返回指定字段" }
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          form_id: { type: "string", description: "表单 ID" }
+        },
+        required: ["base_token", "table_id", "form_id"]
+      }
+    },
+    // ── 附件 Attachment ──────────────────────────────────────────────────────
+    {
+      name: "feishu_base_upload_attachment",
+      description: `上传本地文件作为附件到记录的附件字段。单次最多 50 个文件，每个最大 2GB。上传后追加到已有附件。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          record_id: { type: "string", description: "记录 ID（如 recXXX）" },
+          field_id: { type: "string", description: "附件字段 ID（如 fldXXX）或字段名" },
+          files: { type: "array", items: { type: "string" }, description: "本地文件路径列表，如 [\"./report.pdf\",\"./image.png\"]" }
+        },
+        required: ["base_token", "table_id", "record_id", "field_id", "files"]
+      }
+    },
+    {
+      name: "feishu_base_download_attachment",
+      description: `下载记录附件到本地。不指定 file_tokens 则下载该记录所有附件。output 多文件时须为目录。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          record_id: { type: "string", description: "记录 ID（如 recXXX）" },
+          file_tokens: { type: "array", items: { type: "string" }, description: "附件 file_token 列表（可选，不传下载全部）" },
+          output: { type: "string", description: "本地保存路径（目录或文件路径）" }
+        },
+        required: ["base_token", "table_id", "record_id", "output"]
+      }
+    },
+    {
+      name: "feishu_base_remove_attachment",
+      description: "从记录附件字段中删除指定文件。⚠️ 不可恢复。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          record_id: { type: "string", description: "记录 ID（如 recXXX）" },
+          field_id: { type: "string", description: "附件字段 ID（如 fldXXX）或字段名" },
+          file_tokens: { type: "array", items: { type: "string" }, description: "要删除的 file_token 列表" }
+        },
+        required: ["base_token", "table_id", "record_id", "field_id", "file_tokens"]
+      }
+    },
+    // ── 记录分享链接 & 历史 ─────────────────────────────────────────────────
+    {
+      name: "feishu_base_record_share_link",
+      description: "为记录生成分享链接（最多 100 条）。返回 record_id → URL 映射。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          record_ids: { type: "array", items: { type: "string" }, description: "记录 ID 列表，最多 100 个" }
         },
         required: ["base_token", "table_id", "record_ids"]
       }
     },
     {
-      name: "feishu_base_upsert_record",
-      description: "创建或更新多维表格中的单条记录。有 record_id 则更新，否则新建",
+      name: "feishu_base_record_history",
+      description: "查看单条记录的字段修改历史（谁在什么时间改了什么字段）。",
       inputSchema: {
         type: "object",
         properties: {
           base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" },
-          json: { type: "string", description: '字段 JSON，如 {"任务名":"写文档","状态":"Todo"}' },
-          record_id: { type: "string", description: "记录 ID（rec_xxx），有则更新，省略则新建" }
+          table_id: { type: "string", description: "数据表 ID（如 tblXXX）或表名" },
+          record_id: { type: "string", description: "记录 ID（如 recXXX）" }
         },
-        required: ["base_token", "table_id", "json"]
+        required: ["base_token", "table_id", "record_id"]
+      }
+    },
+    // ── 高级权限 & 角色 ─────────────────────────────────────────────────────
+    {
+      name: "feishu_base_role_list",
+      description: "列出多维表格中的所有角色（需先开启高级权限）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" }
+        },
+        required: ["base_token"]
       }
     },
     {
-      name: "feishu_base_delete_records",
-      description: "删除多维表格中的一条或多条记录（不可恢复，请谨慎）",
+      name: "feishu_base_role_create",
+      description: "创建自定义角色（需先开启高级权限且为 Base 管理员）。",
       inputSchema: {
         type: "object",
         properties: {
           base_token: { type: "string", description: "多维表格 app_token" },
-          table_id: { type: "string", description: "数据表 ID 或名称" },
-          record_ids: { type: "array", items: { type: "string" }, description: "要删除的记录 ID 列表（rec_xxx）" }
+          json: { type: "string", description: "角色配置 JSON（含 role_name 和权限配置）" }
         },
-        required: ["base_token", "table_id", "record_ids"]
+        required: ["base_token", "json"]
       }
     },
     {
-      name: "feishu_base_data_query",
-      description: "对多维表格做聚合分析查询（分组统计、求和、Top N 等），使用 JSON DSL",
+      name: "feishu_base_role_update",
+      description: "更新角色配置（delta merge，只传需要修改的字段）。",
       inputSchema: {
         type: "object",
         properties: {
           base_token: { type: "string", description: "多维表格 app_token" },
-          dsl: { type: "string", description: '查询 DSL JSON，如 {"table_id":"tblXXX","dimensions":[{"field":"状态"}],"measures":[{"field":"任务名","func":"COUNT"}]}' }
+          role_id: { type: "string", description: "角色 ID" },
+          json: { type: "string", description: "角色配置更新 JSON" }
         },
-        required: ["base_token", "dsl"]
+        required: ["base_token", "role_id", "json"]
+      }
+    },
+    {
+      name: "feishu_base_role_delete",
+      description: "删除自定义角色。⚠️ 系统角色不可删除。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" },
+          role_id: { type: "string", description: "角色 ID（只能删除自定义角色）" }
+        },
+        required: ["base_token", "role_id"]
+      }
+    },
+    {
+      name: "feishu_base_advperm_enable",
+      description: "开启多维表格高级权限。开启后可创建和管理自定义角色。需为 Base 管理员。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" }
+        },
+        required: ["base_token"]
+      }
+    },
+    {
+      name: "feishu_base_advperm_disable",
+      description: "关闭多维表格高级权限。⚠️ 关闭后已有自定义角色失效。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          base_token: { type: "string", description: "多维表格 app_token" }
+        },
+        required: ["base_token"]
+      }
+    },
+    // ── URL/标题解析 ────────────────────────────────────────────────────────
+    {
+      name: "feishu_base_url_resolve",
+      description: `解析多维表格 URL 为 base_token、table_id、view_id 等坐标。支持飞书/Lark Base URL、Wiki 链接、记录分享链接。用户给了链接时先调用此工具。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "多维表格相关 URL（完整链接）" }
+        },
+        required: ["url"]
+      }
+    },
+    {
+      name: "feishu_base_title_resolve",
+      description: `通过标题关键词搜索多维表格获取 base_token。用户只知道 Base 名称时使用。关键词不超 30 字符。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "多维表格标题关键词（不超过 30 字符）" }
+        },
+        required: ["title"]
       }
     }
   ]
@@ -1036,6 +1749,351 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return await run(["base", "+data-query", "--as", "user",
                           "--base-token", base_token, "--dsl", dsl]);
       }
+      case "feishu_base_create": {
+        const { name, table_name, fields, folder_token, time_zone } = args;
+        const cmd = ["base", "+base-create", "--as", "user", "--name", name];
+        if (table_name) cmd.push("--table-name", table_name);
+        if (fields) cmd.push("--fields", fields);
+        if (folder_token) cmd.push("--folder-token", folder_token);
+        if (time_zone) cmd.push("--time-zone", time_zone);
+        return await run(cmd);
+      }
+      case "feishu_base_copy": {
+        const { base_token, name, folder_token, without_content, time_zone } = args;
+        const cmd = ["base", "+base-copy", "--as", "user",
+                     "--base-token", base_token];
+        if (name) cmd.push("--name", name);
+        if (folder_token) cmd.push("--folder-token", folder_token);
+        if (without_content) cmd.push("--without-content");
+        if (time_zone) cmd.push("--time-zone", time_zone);
+        return await run(cmd);
+      }
+      case "feishu_base_create_table": {
+        const { base_token, name, fields } = args;
+        const cmd = ["base", "+table-create", "--as", "user",
+                     "--base-token", base_token, "--name", name];
+        if (fields) cmd.push("--fields", fields);
+        return await run(cmd);
+      }
+      case "feishu_base_update_table": {
+        const { base_token, table_id, name } = args;
+        return await run(["base", "+table-update", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--name", name]);
+      }
+      case "feishu_base_delete_table": {
+        const { base_token, table_id } = args;
+        return await run(["base", "+table-delete", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--yes"]);
+      }
+      case "feishu_base_create_field": {
+        const { base_token, table_id, json } = args;
+        return await run(["base", "+field-create", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--json", json]);
+      }
+      case "feishu_base_update_field": {
+        const { base_token, table_id, field_id, json } = args;
+        return await run(["base", "+field-update", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--field-id", field_id,
+                          "--json", json, "--yes"]);
+      }
+      case "feishu_base_delete_field": {
+        const { base_token, table_id, field_id } = args;
+        return await run(["base", "+field-delete", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--field-id", field_id, "--yes"]);
+      }
+      case "feishu_base_get_field": {
+        const { base_token, table_id, field_id } = args;
+        return await run(["base", "+field-get", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--field-id", field_id]);
+      }
+      // ── 视图 View ─────────────────────────────────────────────────────────
+      case "feishu_base_list_views": {
+        const { base_token, table_id } = args;
+        return await run(["base", "+view-list", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id]);
+      }
+      case "feishu_base_get_view": {
+        const { base_token, table_id, view_id } = args;
+        return await run(["base", "+view-get", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--view-id", view_id]);
+      }
+      case "feishu_base_create_view": {
+        const { base_token, table_id, json } = args;
+        return await run(["base", "+view-create", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--json", json]);
+      }
+      case "feishu_base_delete_view": {
+        const { base_token, table_id, view_id } = args;
+        return await run(["base", "+view-delete", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--view-id", view_id, "--yes"]);
+      }
+      case "feishu_base_view_set_filter": {
+        const { base_token, table_id, view_id, json } = args;
+        return await run(["base", "+view-set-filter", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--view-id", view_id,
+                          "--json", json]);
+      }
+      case "feishu_base_view_set_sort": {
+        const { base_token, table_id, view_id, json } = args;
+        return await run(["base", "+view-set-sort", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--view-id", view_id,
+                          "--json", json]);
+      }
+      // ── 仪表盘 Dashboard ──────────────────────────────────────────────────
+      case "feishu_base_dashboard_list": {
+        const { base_token } = args;
+        return await run(["base", "+dashboard-list", "--as", "user",
+                          "--base-token", base_token]);
+      }
+      case "feishu_base_dashboard_create": {
+        const { base_token, name } = args;
+        return await run(["base", "+dashboard-create", "--as", "user",
+                          "--base-token", base_token,
+                          "--name", name]);
+      }
+      case "feishu_base_dashboard_delete": {
+        const { base_token, dashboard_id } = args;
+        return await run(["base", "+dashboard-delete", "--as", "user",
+                          "--base-token", base_token,
+                          "--dashboard-id", dashboard_id, "--yes"]);
+      }
+      case "feishu_base_dashboard_block_list": {
+        const { base_token, dashboard_id } = args;
+        return await run(["base", "+dashboard-block-list", "--as", "user",
+                          "--base-token", base_token,
+                          "--dashboard-id", dashboard_id]);
+      }
+      case "feishu_base_dashboard_block_create": {
+        const { base_token, dashboard_id, name, type, data_config } = args;
+        return await run(["base", "+dashboard-block-create", "--as", "user",
+                          "--base-token", base_token,
+                          "--dashboard-id", dashboard_id,
+                          "--name", name,
+                          "--type", type,
+                          "--data-config", data_config]);
+      }
+      case "feishu_base_dashboard_block_update": {
+        const { base_token, dashboard_id, block_id, name, type, data_config } = args;
+        const cmd = ["base", "+dashboard-block-update", "--as", "user",
+                     "--base-token", base_token,
+                     "--dashboard-id", dashboard_id,
+                     "--block-id", block_id];
+        if (name) cmd.push("--name", name);
+        if (type) cmd.push("--type", type);
+        if (data_config) cmd.push("--data-config", data_config);
+        return await run(cmd);
+      }
+      case "feishu_base_dashboard_block_delete": {
+        const { base_token, dashboard_id, block_id } = args;
+        return await run(["base", "+dashboard-block-delete", "--as", "user",
+                          "--base-token", base_token,
+                          "--dashboard-id", dashboard_id,
+                          "--block-id", block_id, "--yes"]);
+      }
+      case "feishu_base_dashboard_block_get_data": {
+        const { base_token, dashboard_id, block_id } = args;
+        return await run(["base", "+dashboard-block-get-data", "--as", "user",
+                          "--base-token", base_token,
+                          "--dashboard-id", dashboard_id,
+                          "--block-id", block_id]);
+      }
+      // ── 自动化 Workflow ────────────────────────────────────────────────────
+      case "feishu_base_workflow_list": {
+        const { base_token, status } = args;
+        const cmd = ["base", "+workflow-list", "--as", "user",
+                     "--base-token", base_token];
+        if (status) cmd.push("--status", status);
+        return await run(cmd);
+      }
+      case "feishu_base_workflow_get": {
+        const { base_token, workflow_id } = args;
+        return await run(["base", "+workflow-get", "--as", "user",
+                          "--base-token", base_token,
+                          "--workflow-id", workflow_id]);
+      }
+      case "feishu_base_workflow_create": {
+        const { base_token, json } = args;
+        return await run(["base", "+workflow-create", "--as", "user",
+                          "--base-token", base_token,
+                          "--json", json]);
+      }
+      case "feishu_base_workflow_update": {
+        const { base_token, workflow_id, json } = args;
+        return await run(["base", "+workflow-update", "--as", "user",
+                          "--base-token", base_token,
+                          "--workflow-id", workflow_id,
+                          "--json", json]);
+      }
+      case "feishu_base_workflow_enable": {
+        const { base_token, workflow_id } = args;
+        return await run(["base", "+workflow-enable", "--as", "user",
+                          "--base-token", base_token,
+                          "--workflow-id", workflow_id]);
+      }
+      case "feishu_base_workflow_disable": {
+        const { base_token, workflow_id } = args;
+        return await run(["base", "+workflow-disable", "--as", "user",
+                          "--base-token", base_token,
+                          "--workflow-id", workflow_id]);
+      }
+      // ── 表单 Form ─────────────────────────────────────────────────────────
+      case "feishu_base_form_list": {
+        const { base_token, table_id } = args;
+        return await run(["base", "+form-list", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id]);
+      }
+      case "feishu_base_form_create": {
+        const { base_token, table_id, name, description } = args;
+        const cmd = ["base", "+form-create", "--as", "user",
+                     "--base-token", base_token,
+                     "--table-id", table_id,
+                     "--name", name];
+        if (description) cmd.push("--description", description);
+        return await run(cmd);
+      }
+      case "feishu_base_form_get": {
+        const { base_token, table_id, form_id } = args;
+        return await run(["base", "+form-get", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--form-id", form_id]);
+      }
+      case "feishu_base_form_detail": {
+        const { share_token } = args;
+        return await run(["base", "+form-detail", "--as", "user",
+                          "--share-token", share_token]);
+      }
+      case "feishu_base_form_submit": {
+        const { share_token, json, base_token } = args;
+        const cmd = ["base", "+form-submit", "--as", "user",
+                     "--share-token", share_token,
+                     "--json", json];
+        if (base_token) cmd.push("--base-token", base_token);
+        return await run(cmd);
+      }
+      case "feishu_base_form_delete": {
+        const { base_token, table_id, form_id } = args;
+        return await run(["base", "+form-delete", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--form-id", form_id, "--yes"]);
+      }
+      // ── 附件 Attachment ────────────────────────────────────────────────────
+      case "feishu_base_upload_attachment": {
+        const { base_token, table_id, record_id, field_id, files } = args;
+        const cmd = ["base", "+record-upload-attachment", "--as", "user",
+                     "--base-token", base_token,
+                     "--table-id", table_id,
+                     "--record-id", record_id,
+                     "--field-id", field_id];
+        for (const f of files) cmd.push("--file", f);
+        return await run(cmd);
+      }
+      case "feishu_base_download_attachment": {
+        const { base_token, table_id, record_id, file_tokens, output } = args;
+        const cmd = ["base", "+record-download-attachment", "--as", "user",
+                     "--base-token", base_token,
+                     "--table-id", table_id,
+                     "--record-id", record_id,
+                     "--output", output];
+        if (file_tokens) for (const t of file_tokens) cmd.push("--file-token", t);
+        return await run(cmd);
+      }
+      case "feishu_base_remove_attachment": {
+        const { base_token, table_id, record_id, field_id, file_tokens } = args;
+        const cmd = ["base", "+record-remove-attachment", "--as", "user",
+                     "--base-token", base_token,
+                     "--table-id", table_id,
+                     "--record-id", record_id,
+                     "--field-id", field_id, "--yes"];
+        for (const t of file_tokens) cmd.push("--file-token", t);
+        return await run(cmd);
+      }
+      // ── 记录分享链接 & 历史 ───────────────────────────────────────────────
+      case "feishu_base_record_share_link": {
+        const { base_token, table_id, record_ids } = args;
+        return await run(["base", "+record-share-link-create", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--record-ids", record_ids.join(",")]);
+      }
+      case "feishu_base_record_history": {
+        const { base_token, table_id, record_id } = args;
+        return await run(["base", "+record-history-list", "--as", "user",
+                          "--base-token", base_token,
+                          "--table-id", table_id,
+                          "--record-id", record_id]);
+      }
+      // ── 高级权限 & 角色 ───────────────────────────────────────────────────
+      case "feishu_base_role_list": {
+        const { base_token } = args;
+        return await run(["base", "+role-list", "--as", "user",
+                          "--base-token", base_token]);
+      }
+      case "feishu_base_role_create": {
+        const { base_token, json } = args;
+        return await run(["base", "+role-create", "--as", "user",
+                          "--base-token", base_token,
+                          "--json", json]);
+      }
+      case "feishu_base_role_update": {
+        const { base_token, role_id, json } = args;
+        return await run(["base", "+role-update", "--as", "user",
+                          "--base-token", base_token,
+                          "--role-id", role_id,
+                          "--json", json]);
+      }
+      case "feishu_base_role_delete": {
+        const { base_token, role_id } = args;
+        return await run(["base", "+role-delete", "--as", "user",
+                          "--base-token", base_token,
+                          "--role-id", role_id, "--yes"]);
+      }
+      case "feishu_base_advperm_enable": {
+        const { base_token } = args;
+        return await run(["base", "+advperm-enable", "--as", "user",
+                          "--base-token", base_token]);
+      }
+      case "feishu_base_advperm_disable": {
+        const { base_token } = args;
+        return await run(["base", "+advperm-disable", "--as", "user",
+                          "--base-token", base_token, "--yes"]);
+      }
+      // ── URL/标题解析 ──────────────────────────────────────────────────────
+      case "feishu_base_url_resolve": {
+        const { url } = args;
+        return await run(["base", "+url-resolve", "--as", "user",
+                          "--url", url]);
+      }
+      case "feishu_base_title_resolve": {
+        const { title } = args;
+        return await run(["base", "+title-resolve", "--as", "user",
+                          "--title", title]);
+      }
       default: return error(`未知工具: ${name}`);
     }
   } catch (err) {
@@ -1044,10 +2102,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 });
 
 async function run(cmdArgs) {
-  const { stdout, stderr } = await execFileAsync("lark-cli", cmdArgs, {
-    timeout: 60000, maxBuffer: 1024 * 1024 * 5
-  });
-  return { content: [{ type: "text", text: stdout || stderr }] };
+  try {
+    const { stdout, stderr } = await execFileAsync("lark-cli", cmdArgs, {
+      timeout: 60000, maxBuffer: 1024 * 1024 * 5
+    });
+    return { content: [{ type: "text", text: stdout || stderr }] };
+  } catch (err) {
+    // lark-cli exits non-zero on API errors but still outputs useful JSON
+    const output = err.stdout || err.stderr || err.message;
+    return { content: [{ type: "text", text: output }] };
+  }
 }
 
 function error(msg) {
