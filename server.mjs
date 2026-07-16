@@ -305,53 +305,71 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     // ── 文档 ────────────────────────────────────────────────────────────────
     {
       name: "feishu_search_docs",
-      description: "搜索飞书文档、Wiki、表格等文件",
+      description: `搜索飞书文档、Wiki、表格等云文档。返回文档标题、token、URL 和类型。
+doc_types 可选值（逗号分隔多选）: doc, docx, sheet, bitable, mindnote, file, wiki, slides
+示例: query="周报" doc_types="docx,doc" mine=true`,
       inputSchema: {
         type: "object",
         properties: {
           query: { type: "string", description: "搜索关键词" },
-          doc_types: { type: "string", description: "文件类型，逗号分隔：doc,sheet,bitable,mindnote,file,wiki,docx,slides" },
-          mine: { type: "boolean", description: "只看自己拥有的文档" },
-          page_size: { type: "number", description: "返回数量，最大 20，默认 15" }
+          doc_types: { type: "string", description: "文件类型过滤，逗号分隔。可选: doc, docx, sheet, bitable, mindnote, file, wiki, slides" },
+          mine: { type: "boolean", description: "true=只搜索自己拥有的文档（默认搜所有有权限的）" },
+          page_size: { type: "number", description: "返回数量，1-20，默认 15" }
         },
         required: ["query"]
       }
     },
     {
       name: "feishu_fetch_doc",
-      description: "读取飞书文档内容（支持 URL 或 token）",
+      description: `读取飞书文档内容。支持传入完整 URL 或文档 token。
+scope 模式:
+  - full: 读取全文（默认）
+  - outline: 只读取大纲标题结构
+  - keyword: 搜索文档内包含关键词的段落
+doc_format: markdown（默认，推荐）或 xml
+示例: doc="https://xxx.feishu.cn/docx/xxxxx" scope="full"
+示例: doc="doxcnXXXX" scope="keyword" keyword="需求"`,
       inputSchema: {
         type: "object",
         properties: {
-          doc: { type: "string", description: "文档 URL 或 token" },
-          scope: { type: "string", enum: ["full", "outline", "keyword"], description: "读取范围：full 全文、outline 大纲、keyword 关键词搜索，默认 full" },
-          keyword: { type: "string", description: "关键词（scope=keyword 时必填）" },
-          doc_format: { type: "string", enum: ["xml", "markdown"], description: "输出格式，默认 markdown" }
+          doc: { type: "string", description: "文档 URL 或 token（支持 docx/doc/wiki 链接）" },
+          scope: { type: "string", enum: ["full", "outline", "keyword"], description: "读取范围: full(全文) | outline(大纲) | keyword(搜索段落)。默认 full" },
+          keyword: { type: "string", description: "搜索关键词（scope=keyword 时必填）" },
+          doc_format: { type: "string", enum: ["xml", "markdown"], description: "输出格式: markdown(推荐) | xml。默认 markdown" }
         },
         required: ["doc"]
       }
     },
     {
       name: "feishu_create_doc",
-      description: "在飞书云盘中创建新文档",
+      description: `在飞书云盘中创建新文档（Docx 格式）。内容使用 Markdown 语法。
+返回新文档的 token 和 URL。
+示例: content="# 会议纪要\\n## 参会人\\n- 张三\\n- 李四\\n## 结论\\n1. ..."
+可选指定 parent_token 将文档创建在特定文件夹或 Wiki 节点下。`,
       inputSchema: {
         type: "object",
         properties: {
-          content: { type: "string", description: "文档正文（Markdown 格式）" },
-          parent_token: { type: "string", description: "父文件夹 token 或 Wiki 节点 token（可选）" }
+          content: { type: "string", description: "文档正文内容（Markdown 格式，支持标题/列表/表格/链接等）" },
+          parent_token: { type: "string", description: "父文件夹 token 或 Wiki 节点 token（可选，不传则创建在根目录）" }
         },
         required: ["content"]
       }
     },
     {
       name: "feishu_update_doc",
-      description: "更新飞书文档内容（追加或覆盖，使用 Markdown）",
+      description: `更新已有飞书文档的内容。支持追加或覆盖两种模式。
+command 操作类型:
+  - append: 在文档末尾追加内容（默认）
+  - overwrite: 覆盖全文（⚠️ 原内容将丢失）
+内容使用 Markdown 格式。
+示例(追加): doc="doxcnXXX" content="\\n## 新增章节\\n内容..." command="append"
+示例(覆盖): doc="https://xxx.feishu.cn/docx/xxx" content="# 全新内容" command="overwrite"`,
       inputSchema: {
         type: "object",
         properties: {
           doc: { type: "string", description: "文档 URL 或 token" },
           content: { type: "string", description: "新内容（Markdown 格式）" },
-          command: { type: "string", enum: ["append", "overwrite"], description: "操作类型：append 追加到末尾，overwrite 覆盖全文，默认 append" }
+          command: { type: "string", enum: ["append", "overwrite"], description: "操作类型: append(追加到末尾,默认) | overwrite(覆盖全文)" }
         },
         required: ["doc", "content"]
       }
@@ -359,95 +377,115 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     // ── 云盘 ────────────────────────────────────────────────────────────────
     {
       name: "feishu_drive_search",
-      description: "搜索飞书云盘文件，支持按类型、时间过滤",
+      description: `搜索飞书云盘中的文件，支持按类型和时间过滤。返回文件标题、token、URL、类型。
+doc_types 可选值（逗号分隔）: doc, docx, sheet, bitable, file, wiki, slides
+created_since 支持: 相对时间(7d/30d/1y) 或 具体日期(2026-01-01)
+示例: query="设计稿" doc_types="file" created_since="30d"`,
       inputSchema: {
         type: "object",
         properties: {
           query: { type: "string", description: "搜索关键词" },
-          doc_types: { type: "string", description: "文件类型，逗号分隔：doc,sheet,bitable,file,wiki,docx,slides" },
-          mine: { type: "boolean", description: "只看自己拥有的文件" },
-          created_since: { type: "string", description: "创建时间起点（如 7d、2026-01-01）" }
+          doc_types: { type: "string", description: "文件类型过滤，逗号分隔。可选: doc, docx, sheet, bitable, file, wiki, slides" },
+          mine: { type: "boolean", description: "true=只搜索自己拥有的文件" },
+          created_since: { type: "string", description: "创建时间过滤，如 7d(最近7天)、30d、2026-01-01" }
         },
         required: ["query"]
       }
     },
     {
       name: "feishu_upload_file",
-      description: "上传本地文件到飞书云盘",
+      description: `上传本地文件到飞书云盘。返回上传后的 file_token 和 URL。
+示例: file="./report.pdf" folder_token="fldcnXXX" name="Q1报告.pdf"
+不指定 folder_token 则上传到云盘根目录。`,
       inputSchema: {
         type: "object",
         properties: {
-          file: { type: "string", description: "本地文件路径" },
-          folder_token: { type: "string", description: "目标文件夹 token（可选，默认上传到根目录）" },
-          name: { type: "string", description: "上传后文件名（可选，默认用本地文件名）" }
+          file: { type: "string", description: "本地文件路径（绝对或相对路径）" },
+          folder_token: { type: "string", description: "目标文件夹 token（可选，不传则上传到根目录）" },
+          name: { type: "string", description: "云盘中的文件名（可选，默认使用本地文件名）" }
         },
         required: ["file"]
       }
     },
     {
       name: "feishu_download_file",
-      description: "从飞书云盘下载文件到本地",
+      description: `从飞书云盘下载文件到本地指定路径。
+示例: file_token="boxcnXXX" output="./downloads/report.pdf"`,
       inputSchema: {
         type: "object",
         properties: {
-          file_token: { type: "string", description: "文件 token" },
-          output: { type: "string", description: "本地保存路径" }
+          file_token: { type: "string", description: "文件 token（从搜索结果、文件夹列表或文档中获取）" },
+          output: { type: "string", description: "本地保存的完整文件路径" }
         },
         required: ["file_token", "output"]
       }
     },
     {
       name: "feishu_export_doc",
-      description: "将飞书文档/表格/多维表格导出为本地文件（PDF、DOCX、XLSX、Markdown 等）",
+      description: `将飞书在线文档导出为本地文件。
+doc_type（源文档类型）与 file_extension（导出格式）对照:
+  - docx → pdf, docx, markdown
+  - doc → pdf, docx
+  - sheet → xlsx, csv
+  - bitable → xlsx, csv
+  - slides → pdf, pptx
+示例: token="doxcnXXX" doc_type="docx" file_extension="pdf" output_dir="./exports"`,
       inputSchema: {
         type: "object",
         properties: {
-          token: { type: "string", description: "文档 token" },
-          doc_type: { type: "string", enum: ["doc","docx","sheet","bitable","slides"], description: "源文档类型" },
-          file_extension: { type: "string", enum: ["pdf","docx","xlsx","csv","markdown","pptx"], description: "导出格式" },
-          output_dir: { type: "string", description: "本地输出目录，默认当前目录" }
+          token: { type: "string", description: "源文档的 token" },
+          doc_type: { type: "string", enum: ["doc","docx","sheet","bitable","slides"], description: "源文档类型: doc | docx | sheet | bitable | slides" },
+          file_extension: { type: "string", enum: ["pdf","docx","xlsx","csv","markdown","pptx"], description: "导出格式: pdf | docx | xlsx | csv | markdown | pptx" },
+          output_dir: { type: "string", description: "本地输出目录（默认当前目录）" }
         },
         required: ["token", "doc_type", "file_extension"]
       }
     },
     {
       name: "feishu_create_folder",
-      description: "在飞书云盘中创建文件夹",
+      description: `在飞书云盘中创建文件夹。返回新文件夹的 token 和 URL。
+示例: name="2026年Q3项目" folder_token="fldcnXXX"
+不指定 folder_token 则在云盘根目录创建。`,
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string", description: "文件夹名称" },
-          folder_token: { type: "string", description: "父文件夹 token，默认创建在根目录" }
+          folder_token: { type: "string", description: "父文件夹 token（可选，不传则在根目录创建）" }
         },
         required: ["name"]
       }
     },
     {
       name: "feishu_list_folder",
-      description: "列出飞书云盘某个文件夹下的所有文件（文档/多维表格/子文件夹等），支持递归遍历子目录。不填 folder_token 则列出根目录。用于找到搜索索引覆盖不到的文件",
+      description: `列出飞书云盘文件夹下的所有文件。支持递归遍历子目录，支持按类型过滤。
+不填 folder_token 则列出根目录。适用于搜索覆盖不到的文件定位。
+types 可选值: folder, docx, bitable, sheet, doc, file
+示例: folder_token="fldcnXXX" recursive=true types=["docx","bitable"]`,
       inputSchema: {
         type: "object",
         properties: {
-          folder_token: { type: "string", description: "文件夹 token，不填则列根目录" },
-          recursive: { type: "boolean", description: "是否递归展开子文件夹，默认 false" },
+          folder_token: { type: "string", description: "文件夹 token（不填则列根目录）" },
+          recursive: { type: "boolean", description: "是否递归展开子文件夹（默认 false）" },
           types: {
             type: "array",
             items: { type: "string" },
-            description: "只返回指定类型，可选值：folder / docx / bitable / sheet / doc / file。不填则返回全部"
+            description: "只返回指定类型: folder / docx / bitable / sheet / doc / file（不填返回全部）"
           },
-          order_by: { type: "string", enum: ["EditedTime", "CreatedTime"], description: "排序方式，默认 EditedTime（最近编辑）" }
+          order_by: { type: "string", enum: ["EditedTime", "CreatedTime"], description: "排序: EditedTime(最近编辑,默认) | CreatedTime(创建时间)" }
         }
       }
     },
     {
       name: "feishu_add_doc_comment",
-      description: "在飞书文档上添加评论",
+      description: `在飞书文档上添加全文评论。评论内容为纯文本。
+doc 支持 URL 或 token。doc_type 在传 URL 时可自动识别，传 token 时建议手动指定。
+示例: doc="https://xxx.feishu.cn/docx/xxx" content="这里需要补充数据来源"`,
       inputSchema: {
         type: "object",
         properties: {
           doc: { type: "string", description: "文档 URL 或 token" },
           content: { type: "string", description: "评论内容（纯文本）" },
-          doc_type: { type: "string", enum: ["doc","docx","sheet","slides","file"], description: "文档类型，URL 可自动识别" }
+          doc_type: { type: "string", enum: ["doc","docx","sheet","slides","file"], description: "文档类型（传 URL 可自动识别，传 token 建议指定）" }
         },
         required: ["doc", "content"]
       }
