@@ -1385,8 +1385,11 @@ source 参数传入图表内容文本，或用 @filepath 从文件读取。
   ]
 }));
 
+let _currentTool = "";
+
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
+  _currentTool = name;
   try {
     switch (name) {
       // ── IM ────────────────────────────────────────────────────────────────
@@ -2200,17 +2203,72 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 });
 
+// Tool name → auth domain mapping
+const TOOL_DOMAIN_MAP = {
+  feishu_send_message: "im", feishu_get_messages: "im", feishu_reply_message: "im",
+  feishu_search_messages: "im", feishu_list_chats: "im", feishu_list_my_chats: "im",
+  feishu_batch_chat_summary: "im", feishu_get_thread: "im", feishu_get_message: "im",
+  feishu_create_chat: "im", feishu_update_chat: "im", feishu_bookmark_message: "im",
+  feishu_list_bookmarks: "im", feishu_download_message_resource: "im",
+  feishu_search_user: "contact", feishu_get_user: "contact",
+  feishu_get_calendar: "calendar", feishu_create_event: "calendar",
+  feishu_update_event: "calendar", feishu_rsvp_event: "calendar",
+  feishu_find_meeting_room: "calendar", feishu_freebusy: "calendar",
+  feishu_search_docs: "docs", feishu_fetch_doc: "docs",
+  feishu_create_doc: "docs", feishu_update_doc: "docs",
+  feishu_drive_search: "drive", feishu_upload_file: "drive",
+  feishu_download_file: "drive", feishu_export_doc: "drive",
+  feishu_create_folder: "drive", feishu_list_folder: "drive",
+  feishu_add_doc_comment: "drive",
+  feishu_whiteboard_query: "drive", feishu_whiteboard_update: "drive",
+};
+// All feishu_base_* tools map to "base"
+function getDomain(toolName) {
+  if (toolName.startsWith("feishu_base_")) return "base";
+  return TOOL_DOMAIN_MAP[toolName] || "all";
+}
+
 async function run(cmdArgs) {
   try {
     const { stdout, stderr } = await execFileAsync("lark-cli", cmdArgs, {
       timeout: 60000, maxBuffer: 1024 * 1024 * 5
     });
-    return { content: [{ type: "text", text: stdout || stderr }] };
+    const output = stdout || stderr;
+    // Also check successful output for auth hints (some errors return exit 0)
+    const authHint = detectAuthError(output, _currentTool);
+    if (authHint) {
+      return { content: [{ type: "text", text: output + "\n\n" + authHint }] };
+    }
+    return { content: [{ type: "text", text: output }] };
   } catch (err) {
-    // lark-cli exits non-zero on API errors but still outputs useful JSON
     const output = err.stdout || err.stderr || err.message;
+    const authHint = detectAuthError(output, _currentTool);
+    if (authHint) {
+      return { content: [{ type: "text", text: output + "\n\n" + authHint }] };
+    }
     return { content: [{ type: "text", text: output }] };
   }
+}
+
+function detectAuthError(output, toolName) {
+  const lower = output.toLowerCase();
+  const domain = getDomain(toolName);
+
+  // Not logged in
+  if (lower.includes("not logged in") || lower.includes("no valid token") ||
+      lower.includes("token expired") || lower.includes("please login")) {
+    return `⚠️ 未登录或 token 已过期，请在终端执行：\n\n  lark-cli auth login --domain ${domain}\n\n如需全部权限：\n\n  lark-cli auth login --domain all`;
+  }
+
+  // Missing scopes / permission denied
+  if (lower.includes("missing_scopes") || lower.includes("scope") ||
+      lower.includes("permission denied") || lower.includes("unauthorized") ||
+      lower.includes("access_denied") || lower.includes("91403") ||
+      (lower.includes("authentication") && lower.includes("failed"))) {
+    return `⚠️ 权限不足，当前操作需要 "${domain}" 模块的授权。请在终端执行：\n\n  lark-cli auth login --domain ${domain}\n\n或授权全部模块：\n\n  lark-cli auth login --domain all\n\n授权完成后重试即可。`;
+  }
+
+  return null;
 }
 
 function error(msg) {
