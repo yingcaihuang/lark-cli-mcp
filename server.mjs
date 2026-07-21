@@ -3,9 +3,27 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { execFile } from "child_process";
+import { existsSync } from "fs";
+import { resolve } from "path";
 import { promisify } from "util";
 
 const execFileAsync = promisify(execFile);
+
+// ── Windows: auto-resolve lark-cli path ──────────────────────────────────
+// npm -g installs .cmd shims on Windows that execFile can't run directly.
+// Point node directly at the real JS entry script.
+let LARK_BIN = "lark-cli";
+let LARK_PREFIX = [];
+
+if (process.platform === "win32") {
+  const npmDir = resolve(process.env.APPDATA || "", "npm");
+  const larkScript = resolve(npmDir, "node_modules", "@larksuite", "cli", "scripts", "run.js");
+  if (existsSync(larkScript)) {
+    LARK_BIN = process.execPath; // node.exe
+    LARK_PREFIX = [larkScript];
+  }
+}
+
 const server = new Server(
   { name: "lark-cli-mcp", version: "2.0.0" },
   { capabilities: { tools: {} } }
@@ -1450,8 +1468,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const results = await Promise.allSettled(
           chat_ids.map(async (chat_id) => {
             const { stdout } = await execFileAsync(
-              "lark-cli",
-              ["im", "+chat-messages-list", "--as", "user",
+              LARK_BIN,
+              [...LARK_PREFIX, "im", "+chat-messages-list", "--as", "user",
                "--chat-id", chat_id,
                "--page-size", String(perChat),
                "--format", "json"],
@@ -1687,7 +1705,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                        "--format", "json"];
           if (token) cmd.push("--folder-token", token);
 
-          const { stdout } = await execFileAsync("lark-cli", cmd, {
+          const { stdout } = await execFileAsync(LARK_BIN, [...LARK_PREFIX, ...cmd], {
             timeout: 30000, maxBuffer: 1024 * 1024 * 2
           });
 
@@ -2230,7 +2248,7 @@ function getDomain(toolName) {
 
 async function run(cmdArgs) {
   try {
-    const { stdout, stderr } = await execFileAsync("lark-cli", cmdArgs, {
+    const { stdout, stderr } = await execFileAsync(LARK_BIN, [...LARK_PREFIX, ...cmdArgs], {
       timeout: 60000, maxBuffer: 1024 * 1024 * 5
     });
     const output = stdout || stderr;
