@@ -37,7 +37,7 @@ npm install
 
 ---
 
-## 提供的 93 个工具
+## 提供的 97 个工具
 
 ### 💬 消息 IM（16 个）
 
@@ -91,6 +91,16 @@ npm install
 | `feishu_create_folder` | 创建云盘文件夹 |
 | `feishu_list_folder` | 列出文件夹内容（支持递归/按类型过滤） |
 | `feishu_add_doc_comment` | 在文档上添加评论 |
+
+### ✅ 审批（4 个）
+
+`feishu_get_pending_approval_count`：查询我当前待处理的审批数量与任务摘要。
+
+`feishu_reject_approval`：拒绝待办审批，可填写备注；需要显式确认。
+
+`feishu_approve_approval`：同意待办审批，可填写备注或回填表单；需要显式确认。
+
+`feishu_download_approval_attachments`：下载审批实例表单中的附件到本地。
 
 ### 🗃️ 多维表格 Base（58 个）
 

@@ -4,7 +4,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { execFile } from "child_process";
 import { existsSync } from "fs";
-import { resolve } from "path";
+import { mkdir, writeFile } from "fs/promises";
+import { basename, resolve } from "path";
 import { promisify } from "util";
 
 const execFileAsync = promisify(execFile);
@@ -436,6 +437,60 @@ created_since 支持: 相对时间(7d/30d/1y) 或 具体日期(2026-01-01)
           output: { type: "string", description: "本地保存的完整文件路径" }
         },
         required: ["file_token", "output"]
+      }
+    },
+    {
+      name: "feishu_download_approval_attachments",
+      description: `下载一个飞书审批实例表单中的所有附件到本地目录。
+会自动读取 attachmentV2 类型字段并使用临时签名链接下载。
+示例: instance_code="FB9EAD50-..." output_dir="./downloads/approval"`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          instance_code: { type: "string", description: "审批实例 Code（从审批任务列表获取）" },
+          output_dir: { type: "string", description: "本地输出目录，默认当前目录" },
+          field_name: { type: "string", description: "仅下载指定表单字段名中的附件（可选）" }
+        },
+        required: ["instance_code"]
+      }
+    },
+    {
+      name: "feishu_reject_approval",
+      description: `拒绝一条待办审批，并可填写审批备注。这是高风险操作，只有在用户已确认拒绝该实例后才能将 confirmed 设为 true。
+示例: instance_code="FB9EAD50-..." task_id="7680..." comment="拒绝：缺少合同附件" confirmed=true`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          instance_code: { type: "string", description: "审批实例 Code（从待办审批任务获取）" },
+          task_id: { type: "string", description: "待办审批任务 ID" },
+          comment: { type: "string", description: "拒绝原因或审批备注（可选）" },
+          confirmed: { type: "boolean", description: "用户已明确确认拒绝此审批时设为 true" }
+        },
+        required: ["instance_code", "task_id", "confirmed"]
+      }
+    },
+    {
+      name: "feishu_approve_approval",
+      description: `同意一条待办审批，并可填写审批备注或回填表单。这是高风险操作，只有在用户已明确确认同意该实例后才能将 confirmed 设为 true。
+示例: instance_code="FB9EAD50-..." task_id="7680..." comment="同意，信息已核对" confirmed=true`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          instance_code: { type: "string", description: "审批实例 Code（从待办审批任务获取）" },
+          task_id: { type: "string", description: "待办审批任务 ID" },
+          comment: { type: "string", description: "同意意见或审批备注（可选）" },
+          form: { type: "string", description: "需同时回填的表单 JSON 字符串（可选）" },
+          confirmed: { type: "boolean", description: "用户已明确确认同意此审批时设为 true" }
+        },
+        required: ["instance_code", "task_id", "confirmed"]
+      }
+    },
+    {
+      name: "feishu_get_pending_approval_count",
+      description: "查询我当前待处理的审批有多少条。自动汇总全部分页结果，并返回待办任务摘要。",
+      inputSchema: {
+        type: "object",
+        properties: {}
       }
     },
     {
@@ -1678,6 +1733,112 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return await run(["drive", "+download", "--as", "user",
                           "--file-token", file_token, "--output", output]);
       }
+      case "feishu_download_approval_attachments": {
+        const { instance_code, output_dir, field_name } = args;
+        const { stdout } = await execFileAsync(
+          LARK_BIN,
+          [...LARK_PREFIX, "approval", "instances", "get", "--as", "user",
+           "--instance-code", instance_code, "--format", "json"],
+          { timeout: 60000, maxBuffer: 1024 * 1024 * 5 }
+        );
+        const instance = JSON.parse(stdout);
+        if (!instance?.ok) return error("无法读取审批实例详情");
+
+        let form;
+        try {
+          form = JSON.parse(instance?.data?.form || "[]");
+        } catch {
+          return error("审批实例的表单数据格式无效");
+        }
+
+        const attachments = form.flatMap((field) => {
+          if (field?.type !== "attachmentV2" || (field_name && field.name !== field_name)) return [];
+          return (field.value || []).map((url) => ({ fieldName: field.name || "未命名字段", url }));
+        });
+        if (attachments.length === 0) {
+          return error(field_name ? `未找到字段“${field_name}”中的附件` : "该审批实例没有附件");
+        }
+
+        const destination = resolve(output_dir || ".");
+        await mkdir(destination, { recursive: true });
+        const downloaded = [];
+        for (let index = 0; index < attachments.length; index += 1) {
+          const attachment = attachments[index];
+          const url = new URL(attachment.url);
+          const fragmentName = basename(url.hash.replace(/^#/, ""));
+          const pathName = basename(url.pathname);
+          const baseFilename = fragmentName || pathName || `approval-attachment-${index + 1}`;
+          let filename = baseFilename;
+          let outputPath = resolve(destination, filename);
+          let duplicate = 1;
+          while (existsSync(outputPath)) {
+            filename = `${index + 1}-${duplicate}-${baseFilename}`;
+            outputPath = resolve(destination, filename);
+            duplicate += 1;
+          }
+          const response = await fetch(attachment.url);
+          if (!response.ok) {
+            return error(`下载审批附件失败（${response.status} ${response.statusText}）`);
+          }
+          await writeFile(outputPath, Buffer.from(await response.arrayBuffer()));
+          downloaded.push({ field_name: attachment.fieldName, filename, output: outputPath });
+        }
+
+        return { content: [{ type: "text", text: JSON.stringify({ ok: true, instance_code, downloaded }, null, 2) }] };
+      }
+      case "feishu_reject_approval": {
+        const { instance_code, task_id, comment, confirmed } = args;
+        if (confirmed !== true) {
+          return error("拒绝审批是高风险操作。请在用户明确确认后传入 confirmed: true。");
+        }
+        const data = { instance_code, task_id };
+        if (comment) data.comment = comment;
+        return await run(["approval", "tasks", "reject", "--as", "user",
+                          "--data", JSON.stringify(data), "--yes"]);
+      }
+      case "feishu_approve_approval": {
+        const { instance_code, task_id, comment, form, confirmed } = args;
+        if (confirmed !== true) {
+          return error("同意审批是高风险操作。请在用户明确确认后传入 confirmed: true。");
+        }
+        const data = { instance_code, task_id };
+        if (comment) data.comment = comment;
+        if (form) data.form = form;
+        return await run(["approval", "tasks", "approve", "--as", "user",
+                          "--data", JSON.stringify(data), "--yes"]);
+      }
+      case "feishu_get_pending_approval_count": {
+        const tasks = [];
+        let pageToken;
+        do {
+          const params = { topic: "1", page_size: 100, locale: "zh-CN" };
+          if (pageToken) params.page_token = pageToken;
+          const { stdout } = await execFileAsync(
+            LARK_BIN,
+            [...LARK_PREFIX, "approval", "tasks", "query", "--as", "user",
+             "--params", JSON.stringify(params), "--format", "json"],
+            { timeout: 60000, maxBuffer: 1024 * 1024 * 5 }
+          );
+          const result = JSON.parse(stdout);
+          if (!result?.ok) return error("无法查询待处理审批");
+          tasks.push(...(result?.data?.tasks || []));
+          pageToken = result?.data?.has_more ? result?.data?.page_token : undefined;
+        } while (pageToken);
+
+        const summary = tasks.map((task) => ({
+          title: task.title,
+          definition_name: task.definition_name,
+          initiator_name: task.initiator_name,
+          instance_code: task.instance_code,
+          task_id: task.task_id,
+          support_api_operate: task.support_api_operate
+        }));
+        return { content: [{ type: "text", text: JSON.stringify({
+          ok: true,
+          pending_approval_count: tasks.length,
+          tasks: summary
+        }, null, 2) }] };
+      }
       case "feishu_export_doc": {
         const { token, doc_type, file_extension, output_dir } = args;
         const cmd = ["drive", "+export", "--as", "user",
@@ -2238,6 +2399,10 @@ const TOOL_DOMAIN_MAP = {
   feishu_download_file: "drive", feishu_export_doc: "drive",
   feishu_create_folder: "drive", feishu_list_folder: "drive",
   feishu_add_doc_comment: "drive",
+  feishu_download_approval_attachments: "approval",
+  feishu_reject_approval: "approval",
+  feishu_approve_approval: "approval",
+  feishu_get_pending_approval_count: "approval",
   feishu_whiteboard_query: "drive", feishu_whiteboard_update: "drive",
 };
 // All feishu_base_* tools map to "base"
