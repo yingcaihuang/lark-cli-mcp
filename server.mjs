@@ -5,10 +5,13 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { execFile } from "child_process";
 import { existsSync } from "fs";
 import { mkdir, writeFile } from "fs/promises";
-import { basename, resolve } from "path";
+import { basename, dirname, isAbsolute, resolve } from "path";
+import { fileURLToPath } from "url";
 import { promisify } from "util";
 
 const execFileAsync = promisify(execFile);
+const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
+const QUICKCRM_OUTPUT_DIR = resolve(SERVER_DIR, "quickcrm");
 
 // ── Windows: auto-resolve lark-cli path ──────────────────────────────────
 // npm -g installs .cmd shims on Windows that execFile can't run directly.
@@ -26,7 +29,7 @@ if (process.platform === "win32") {
 }
 
 const server = new Server(
-  { name: "lark-cli-mcp", version: "2.0.0" },
+  { name: "quickcrm", version: "2.0.0" },
   { capabilities: { tools: {} } }
 );
 
@@ -443,12 +446,13 @@ created_since 支持: 相对时间(7d/30d/1y) 或 具体日期(2026-01-01)
       name: "feishu_download_approval_attachments",
       description: `下载一个飞书审批实例表单中的所有附件到本地目录。
 会自动读取 attachmentV2 类型字段并使用临时签名链接下载。
-示例: instance_code="FB9EAD50-..." output_dir="./downloads/approval"`,
+    未指定 output_dir 时保存到服务目录下的 quickcrm/approval_attachments；相对路径也保存到 quickcrm 目录内。
+    示例: instance_code="FB9EAD50-..." output_dir="artifacts/approval_attachments"`,
       inputSchema: {
         type: "object",
         properties: {
           instance_code: { type: "string", description: "审批实例 Code（从审批任务列表获取）" },
-          output_dir: { type: "string", description: "本地输出目录，默认当前目录" },
+          output_dir: { type: "string", description: "本地输出目录；相对路径保存到服务的 quickcrm 目录，默认 approval_attachments" },
           field_name: { type: "string", description: "仅下载指定表单字段名中的附件（可选）" }
         },
         required: ["instance_code"]
@@ -1759,7 +1763,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           return error(field_name ? `未找到字段“${field_name}”中的附件` : "该审批实例没有附件");
         }
 
-        const destination = resolve(output_dir || ".");
+        const destination = output_dir
+          ? (isAbsolute(output_dir) ? output_dir : resolve(QUICKCRM_OUTPUT_DIR, output_dir))
+          : resolve(QUICKCRM_OUTPUT_DIR, "approval_attachments");
         await mkdir(destination, { recursive: true });
         const downloaded = [];
         for (let index = 0; index < attachments.length; index += 1) {

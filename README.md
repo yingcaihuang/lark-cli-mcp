@@ -27,9 +27,9 @@ npm install
 ```json
 {
   "mcpServers": {
-    "lark": {
+    "quickcrm": {
       "command": "node",
-      "args": ["/absolute/path/to/lark-cli-mcp/server.mjs"]
+      "args": ["/Users/betty/lark-cli-mcp/server.mjs"]
     }
   }
 }
