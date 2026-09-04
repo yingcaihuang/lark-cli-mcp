@@ -1454,6 +1454,174 @@ source 参数传入图表内容文本，或用 @filepath 从文件读取。
         },
         required: ["whiteboard_token", "input_format", "source"]
       }
+    },
+    // ── 妙记 Minutes ──────────────────────────────────────────────────────
+    {
+      name: "feishu_minutes_search",
+      description: "搜索飞书妙记。支持按关键词、所有者、参与者、时间范围筛选，返回妙记列表及 minute_token。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "搜索关键词" },
+          owner_ids: { type: "string", description: "所有者 open_id 列表，逗号分隔（\"me\" 代表当前用户）" },
+          participant_ids: { type: "string", description: "参与者 open_id 列表，逗号分隔（\"me\" 代表当前用户）" },
+          start: { type: "string", description: "起始时间（ISO 8601 或 YYYY-MM-DD）" },
+          end: { type: "string", description: "结束时间（ISO 8601 或 YYYY-MM-DD）" },
+          page_size: { type: "number", description: "每页数量，1-30，默认 15" },
+          page_token: { type: "string", description: "翻页 token" }
+        }
+      }
+    },
+    {
+      name: "feishu_minutes_detail",
+      description: `查询妙记详情，支持选择性获取不同内容类型。
+可获取的内容：
+  - summary: AI 纪要
+  - todo: 待办事项
+  - chapter: 章节
+  - transcript: 逐字稿（保存到文件）
+  - keyword: 关键词
+默认不返回任何内容，需通过参数显式指定。支持批量查询多个妙记。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_tokens: { type: "string", description: "妙记 token，多个用逗号分隔" },
+          summary: { type: "boolean", description: "是否包含 AI 纪要" },
+          todo: { type: "boolean", description: "是否包含待办事项" },
+          chapter: { type: "boolean", description: "是否包含章节" },
+          transcript: { type: "boolean", description: "是否包含逐字稿（保存到文件）" },
+          keyword: { type: "boolean", description: "是否包含关键词" },
+          output_dir: { type: "string", description: "逐字稿输出目录（默认 ./minutes/{minute_token}/）" },
+          overwrite: { type: "boolean", description: "是否覆盖已有逐字稿文件" }
+        },
+        required: ["minute_tokens"]
+      }
+    },
+    {
+      name: "feishu_minutes_download",
+      description: "下载妙记的音视频媒体文件。支持批量下载（最多 50 个），也可仅获取下载 URL。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_tokens: { type: "string", description: "妙记 token，多个用逗号分隔（最多 50 个）" },
+          output: { type: "string", description: "输出文件路径（仅单个 token 时使用）" },
+          output_dir: { type: "string", description: "输出目录（默认 ./minutes/{minute_token}/）" },
+          overwrite: { type: "boolean", description: "是否覆盖已有文件" },
+          url_only: { type: "boolean", description: "仅输出下载 URL，不实际下载" }
+        },
+        required: ["minute_tokens"]
+      }
+    },
+    {
+      name: "feishu_minutes_apply_permission",
+      description: "申请妙记的查看或编辑权限。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_token: { type: "string", description: "妙记 token" },
+          perm: { type: "string", enum: ["view", "edit"], description: "申请的权限类型：view（查看）或 edit（编辑）" }
+        },
+        required: ["minute_token", "perm"]
+      }
+    },
+    {
+      name: "feishu_minutes_update_title",
+      description: "更新妙记的标题。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_token: { type: "string", description: "妙记 token" },
+          topic: { type: "string", description: "新标题" }
+        },
+        required: ["minute_token", "topic"]
+      }
+    },
+    {
+      name: "feishu_minutes_update_summary",
+      description: `替换妙记的 AI 纪要内容。
+Tips:
+  - 纪要支持纯文本和部分 Markdown（标题、加粗、列表等）
+  - 建议先用 feishu_minutes_detail 读取当前纪要再修改
+示例: summary="**会议结论**\\n- 方案 A 通过\\n- 下周跟进排期"`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_token: { type: "string", description: "妙记 token" },
+          summary: { type: "string", description: "替换的纪要文本（支持部分 Markdown）" }
+        },
+        required: ["minute_token", "summary"]
+      }
+    },
+    {
+      name: "feishu_minutes_todo",
+      description: `管理妙记中的待办事项（AI 待办，非飞书任务列表）。
+支持单个操作和批量操作：
+  - 单个添加: operation="add", todo="内容", is_done=false
+  - 单个更新: operation="update", todo_id="xxx", todo="新内容", is_done=true/false
+  - 单个删除: operation="delete", todo_id="xxx"
+  - 批量操作: 使用 todos 参数传入 JSON 数组（可混合 add/update/delete）
+建议先用 feishu_minutes_detail 的 todo 参数查看当前待办。`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_token: { type: "string", description: "妙记 token" },
+          operation: { type: "string", enum: ["add", "update", "delete"], description: "操作类型（单个操作时必填）" },
+          todo: { type: "string", description: "待办内容（纯文本，add/update 时必填）" },
+          todo_id: { type: "string", description: "待办 ID（update/delete 时必填，从 +detail --todo 获取）" },
+          is_done: { type: "boolean", description: "是否已完成（add/update 时使用）" },
+          todos: { type: "string", description: "批量操作 JSON 数组，如 [{\"operation\":\"add\",\"content\":\"...\",\"is_done\":false}]" }
+        },
+        required: ["minute_token"]
+      }
+    },
+    {
+      name: "feishu_minutes_speaker_replace",
+      description: "替换妙记逐字稿中的发言人（将某个 speaker 重新绑定到另一个用户）。from_speaker_id 从逐字稿的 speakerlist 获取，to_user_id 为 open_id（ou_ 开头）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_token: { type: "string", description: "妙记 token" },
+          from_speaker_id: { type: "string", description: "要替换的 speaker_id（从逐字稿 speakerlist API 获取的不透明 ID）" },
+          to_user_id: { type: "string", description: "新发言人 open_id（ou_ 开头）" }
+        },
+        required: ["minute_token", "from_speaker_id", "to_user_id"]
+      }
+    },
+    {
+      name: "feishu_minutes_word_replace",
+      description: `批量替换妙记逐字稿中的关键词。
+replace_words 为 JSON 数组，每项包含 source_word 和 target_word。
+示例: [{"source_word":"旧词","target_word":"新词"},{"source_word":"Foo","target_word":"Bar"}]`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_token: { type: "string", description: "妙记 token" },
+          replace_words: { type: "string", description: "替换词 JSON 数组，如 [{\"source_word\":\"old\",\"target_word\":\"new\"}]" }
+        },
+        required: ["minute_token", "replace_words"]
+      }
+    },
+    {
+      name: "feishu_minutes_upload",
+      description: "上传媒体文件生成妙记。需先通过 feishu_upload_file 将本地音视频上传到云盘获取 file_token。支持格式：wav/mp3/m4a/aac/ogg/wma/amr/avi/wmv/mov/mp4/m4v/mpeg/flv，最大 6GB、最长 6 小时。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          file_token: { type: "string", description: "已上传到云盘的音视频文件 file_token" }
+        },
+        required: ["file_token"]
+      }
+    },
+    {
+      name: "feishu_minutes_get",
+      description: "获取妙记基本信息（标题、时长、创建时间等元数据）。minute_token 可从妙记 URL 最后一段获取。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          minute_token: { type: "string", description: "妙记 token（从妙记 URL 中获取）" }
+        },
+        required: ["minute_token"]
+      }
     }
   ]
 }));
@@ -2375,6 +2543,95 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (overwrite) cmd.push("--overwrite");
         return await run(cmd);
       }
+      // ── 妙记 Minutes ──────────────────────────────────────────────────────
+      case "feishu_minutes_search": {
+        const { query, owner_ids, participant_ids, start, end, page_size, page_token } = args || {};
+        const cmd = ["minutes", "+search", "--as", "user"];
+        if (query) cmd.push("--query", query);
+        if (owner_ids) cmd.push("--owner-ids", owner_ids);
+        if (participant_ids) cmd.push("--participant-ids", participant_ids);
+        if (start) cmd.push("--start", start);
+        if (end) cmd.push("--end", end);
+        if (page_size) cmd.push("--page-size", String(page_size));
+        if (page_token) cmd.push("--page-token", page_token);
+        return await run(cmd);
+      }
+      case "feishu_minutes_detail": {
+        const { minute_tokens, summary, todo, chapter, transcript, keyword, output_dir, overwrite } = args;
+        const cmd = ["minutes", "+detail", "--as", "user",
+                     "--minute-tokens", minute_tokens];
+        if (summary) cmd.push("--summary");
+        if (todo) cmd.push("--todo");
+        if (chapter) cmd.push("--chapter");
+        if (transcript) cmd.push("--transcript");
+        if (keyword) cmd.push("--keyword");
+        if (output_dir) cmd.push("--output-dir", output_dir);
+        if (overwrite) cmd.push("--overwrite");
+        return await run(cmd);
+      }
+      case "feishu_minutes_download": {
+        const { minute_tokens, output, output_dir, overwrite, url_only } = args;
+        const cmd = ["minutes", "+download", "--as", "user",
+                     "--minute-tokens", minute_tokens];
+        if (output) cmd.push("--output", output);
+        if (output_dir) cmd.push("--output-dir", output_dir);
+        if (overwrite) cmd.push("--overwrite");
+        if (url_only) cmd.push("--url-only");
+        return await run(cmd);
+      }
+      case "feishu_minutes_apply_permission": {
+        const { minute_token, perm } = args;
+        return await run(["minutes", "+apply-permission", "--as", "user",
+                          "--minute-token", minute_token, "--perm", perm]);
+      }
+      case "feishu_minutes_update_title": {
+        const { minute_token, topic } = args;
+        return await run(["minutes", "+update", "--as", "user",
+                          "--minute-token", minute_token, "--topic", topic]);
+      }
+      case "feishu_minutes_update_summary": {
+        const { minute_token, summary } = args;
+        return await run(["minutes", "+summary", "--as", "user",
+                          "--minute-token", minute_token, "--summary", summary]);
+      }
+      case "feishu_minutes_todo": {
+        const { minute_token, operation, todo, todo_id, is_done, todos } = args;
+        const cmd = ["minutes", "+todo", "--as", "user",
+                     "--minute-token", minute_token];
+        if (todos) {
+          cmd.push("--todos", todos);
+        } else {
+          if (operation) cmd.push("--operation", operation);
+          if (todo) cmd.push("--todo", todo);
+          if (todo_id) cmd.push("--todo-id", todo_id);
+          if (is_done === true) cmd.push("--is-done");
+          if (is_done === false) cmd.push("--is-done=false");
+        }
+        return await run(cmd);
+      }
+      case "feishu_minutes_speaker_replace": {
+        const { minute_token, from_speaker_id, to_user_id } = args;
+        return await run(["minutes", "+speaker-replace", "--as", "user",
+                          "--minute-token", minute_token,
+                          "--from-speaker-id", from_speaker_id,
+                          "--to-user-id", to_user_id]);
+      }
+      case "feishu_minutes_word_replace": {
+        const { minute_token, replace_words } = args;
+        return await run(["minutes", "+word-replace", "--as", "user",
+                          "--minute-token", minute_token,
+                          "--replace-words", replace_words]);
+      }
+      case "feishu_minutes_upload": {
+        const { file_token } = args;
+        return await run(["minutes", "+upload", "--as", "user",
+                          "--file-token", file_token]);
+      }
+      case "feishu_minutes_get": {
+        const { minute_token } = args;
+        return await run(["minutes", "minutes", "get", "--as", "user",
+                          "--minute-token", minute_token]);
+      }
       default: return error(`未知工具: ${name}`);
     }
   } catch (err) {
@@ -2404,6 +2661,12 @@ const TOOL_DOMAIN_MAP = {
   feishu_approve_approval: "approval",
   feishu_get_pending_approval_count: "approval",
   feishu_whiteboard_query: "drive", feishu_whiteboard_update: "drive",
+  feishu_minutes_search: "minutes", feishu_minutes_detail: "minutes",
+  feishu_minutes_download: "minutes", feishu_minutes_apply_permission: "minutes",
+  feishu_minutes_update_title: "minutes", feishu_minutes_update_summary: "minutes",
+  feishu_minutes_todo: "minutes", feishu_minutes_speaker_replace: "minutes",
+  feishu_minutes_word_replace: "minutes", feishu_minutes_upload: "minutes",
+  feishu_minutes_get: "minutes",
 };
 // All feishu_base_* tools map to "base"
 function getDomain(toolName) {

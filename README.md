@@ -1,6 +1,6 @@
 # lark-cli-mcp
 
-基于 [lark-cli](https://github.com/larksuite/cli) 的飞书 MCP Server，让 AI 助手（Claude、Cursor、Kiro 等）能够直接操作飞书消息、日历、文档、云盘、多维表格和画板。
+基于 [lark-cli](https://github.com/larksuite/cli) 的飞书 MCP Server，让 AI 助手（Claude、Cursor、Kiro 等）能够直接操作飞书消息、日历、文档、云盘、多维表格、画板和妙记。
 
 ## 前置条件
 
@@ -37,7 +37,7 @@ npm install
 
 ---
 
-## 提供的 97 个工具
+## 提供的 108 个工具
 
 ### 💬 消息 IM（16 个）
 
@@ -223,6 +223,22 @@ npm install
 |------|------|
 | `feishu_whiteboard_query` | 查询/导出画板（支持 image/svg/code/raw 格式） |
 | `feishu_whiteboard_update` | 更新画板内容（支持 mermaid/plantuml/svg/raw 输入） |
+
+### 🎙️ 妙记 Minutes（11 个）
+
+| 工具 | 功能 |
+|------|------|
+| `feishu_minutes_search` | 按关键词/所有者/参与者/时间范围搜索妙记 |
+| `feishu_minutes_detail` | 查询妙记详情（纪要/待办/章节/逐字稿/关键词） |
+| `feishu_minutes_get` | 获取妙记基本信息（标题、时长、创建时间等） |
+| `feishu_minutes_download` | 下载妙记音视频文件（支持批量，最多 50 个） |
+| `feishu_minutes_apply_permission` | 申请妙记查看/编辑权限 |
+| `feishu_minutes_update_title` | 更新妙记标题 |
+| `feishu_minutes_update_summary` | 替换妙记 AI 纪要（支持部分 Markdown） |
+| `feishu_minutes_todo` | 管理妙记待办（添加/更新/删除，支持批量） |
+| `feishu_minutes_speaker_replace` | 替换逐字稿中的发言人 |
+| `feishu_minutes_word_replace` | 批量替换逐字稿中的关键词 |
+| `feishu_minutes_upload` | 上传媒体文件生成妙记 |
 
 ---
 
