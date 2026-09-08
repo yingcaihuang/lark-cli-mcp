@@ -12,8 +12,9 @@ npm install -g @larksuite/cli
 lark-cli auth login
 ```
 
-## 安装
 
+## 安装
+notice
 ```bash
 git clone https://github.com/yourname/lark-cli-mcp.git
 cd lark-cli-mcp
