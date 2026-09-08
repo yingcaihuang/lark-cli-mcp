@@ -3,25 +3,57 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { execFile } from "child_process";
-import { existsSync, mkdirSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync, unlinkSync } from "fs";
 import { mkdir, writeFile } from "fs/promises";
-import { basename, dirname, resolve } from "path";
+import { basename, dirname, resolve, join } from "path";
 import { fileURLToPath } from "url";
+import { tmpdir } from "os";
 import { promisify } from "util";
 
 const execFileAsync = promisify(execFile);
 
 // ── Working directory for CLI subprocesses ────────────────────────────────
-// MCP servers are launched by GUI apps whose cwd may be "/" or an app resource
-// dir that is not writable. lark-cli writes relative outputs (e.g. transcripts
-// to ./minutes/{token}/) into cwd, which then fails silently. Anchor all CLI
-// invocations to a writable, deterministic directory so relative outputs land
-// somewhere predictable regardless of how the server was spawned.
+// lark-cli writes relative outputs (e.g. transcripts to ./minutes/{token}/)
+// into its cwd. We must run it in a directory that is actually WRITABLE by the
+// current process. This varies by how the MCP server is launched:
+//   - Terminal:   cwd is the user's shell dir (writable).
+//   - GUI app:    cwd may be "/" or an app resource dir (NOT writable).
+//   - Sandbox:    the host may only permit writes inside the sandbox-assigned
+//                 cwd; the MCP install dir (__dirname) is NOT writable.
+// A single hardcoded dir (e.g. __dirname) breaks the sandbox case, and a raw
+// existsSync/access() check can miss macOS seatbelt sandbox restrictions.
+// So we probe candidates in priority order with a REAL write test and use the
+// first one that succeeds.
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const WORK_DIR = process.env.LARK_CLI_WORKDIR || __dirname;
-try {
-  mkdirSync(WORK_DIR, { recursive: true });
-} catch { /* best-effort; run() surfaces real errors */ }
+
+function isWritable(dir) {
+  if (!dir) return false;
+  try {
+    mkdirSync(dir, { recursive: true });
+    const probe = join(dir, `.lark-cli-mcp-write-test-${process.pid}-${Date.now()}`);
+    writeFileSync(probe, "");
+    unlinkSync(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveWorkDir() {
+  const candidates = [
+    process.env.LARK_CLI_WORKDIR,        // explicit override wins
+    process.cwd(),                        // sandbox-assigned / shell dir
+    __dirname,                            // MCP install dir (GUI/terminal)
+    process.env.HOME && join(process.env.HOME, ".lark-cli-mcp"),
+    join(tmpdir(), "lark-cli-mcp"),      // last-resort temp dir
+  ];
+  for (const dir of candidates) {
+    if (isWritable(dir)) return dir;
+  }
+  return process.cwd(); // give up gracefully; run() surfaces real errors
+}
+
+const WORK_DIR = resolveWorkDir();
 
 // ── Auto-resolve lark-cli entry script ───────────────────────────────────
 // MCP servers are launched by GUI apps whose PATH does not include user-level
