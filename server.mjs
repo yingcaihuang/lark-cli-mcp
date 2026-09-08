@@ -3,25 +3,69 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { execFile } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, mkdirSync } from "fs";
 import { mkdir, writeFile } from "fs/promises";
-import { basename, resolve } from "path";
+import { basename, dirname, resolve } from "path";
+import { fileURLToPath } from "url";
 import { promisify } from "util";
 
 const execFileAsync = promisify(execFile);
 
-// ── Windows: auto-resolve lark-cli path ──────────────────────────────────
-// npm -g installs .cmd shims on Windows that execFile can't run directly.
-// Point node directly at the real JS entry script.
+// ── Working directory for CLI subprocesses ────────────────────────────────
+// MCP servers are launched by GUI apps whose cwd may be "/" or an app resource
+// dir that is not writable. lark-cli writes relative outputs (e.g. transcripts
+// to ./minutes/{token}/) into cwd, which then fails silently. Anchor all CLI
+// invocations to a writable, deterministic directory so relative outputs land
+// somewhere predictable regardless of how the server was spawned.
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const WORK_DIR = process.env.LARK_CLI_WORKDIR || __dirname;
+try {
+  mkdirSync(WORK_DIR, { recursive: true });
+} catch { /* best-effort; run() surfaces real errors */ }
+
+// ── Auto-resolve lark-cli entry script ───────────────────────────────────
+// MCP servers are launched by GUI apps whose PATH does not include user-level
+// npm global bin dirs (e.g. ~/.npm-global/bin on macOS via launchd). Calling
+// the bare "lark-cli" name then fails with ENOENT. To be robust across
+// platforms, point node directly at the CLI's real JS entry script whenever
+// we can locate it, instead of relying on PATH.
 let LARK_BIN = "lark-cli";
 let LARK_PREFIX = [];
 
+// Candidate locations for @larksuite/cli's run.js entry script.
+const larkScriptCandidates = [];
+
+// Explicit override wins.
+if (process.env.LARK_CLI_SCRIPT) {
+  larkScriptCandidates.push(process.env.LARK_CLI_SCRIPT);
+}
+
+const cliRelPath = ["node_modules", "@larksuite", "cli", "scripts", "run.js"];
+
 if (process.platform === "win32") {
   const npmDir = resolve(process.env.APPDATA || "", "npm");
-  const larkScript = resolve(npmDir, "node_modules", "@larksuite", "cli", "scripts", "run.js");
-  if (existsSync(larkScript)) {
-    LARK_BIN = process.execPath; // node.exe
-    LARK_PREFIX = [larkScript];
+  larkScriptCandidates.push(resolve(npmDir, ...cliRelPath));
+} else {
+  // Common global npm prefixes on macOS / Linux.
+  const home = process.env.HOME || "";
+  const globalPrefixes = [
+    process.env.NPM_CONFIG_PREFIX,
+    home && resolve(home, ".npm-global"),
+    home && resolve(home, ".npm-packages"),
+    "/usr/local",
+    "/opt/homebrew",
+    "/usr",
+  ].filter(Boolean);
+  for (const prefix of globalPrefixes) {
+    larkScriptCandidates.push(resolve(prefix, "lib", ...cliRelPath));
+  }
+}
+
+for (const candidate of larkScriptCandidates) {
+  if (candidate && existsSync(candidate)) {
+    LARK_BIN = process.execPath; // node executable
+    LARK_PREFIX = [candidate];
+    break;
   }
 }
 
@@ -1696,7 +1740,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                "--chat-id", chat_id,
                "--page-size", String(perChat),
                "--format", "json"],
-              { timeout: 30000, maxBuffer: 1024 * 1024 * 2 }
+              { timeout: 30000, maxBuffer: 1024 * 1024 * 2, cwd: WORK_DIR }
             );
             const data = JSON.parse(stdout);
             const messages = data?.data?.messages || [];
@@ -1907,7 +1951,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           LARK_BIN,
           [...LARK_PREFIX, "approval", "instances", "get", "--as", "user",
            "--instance-code", instance_code, "--format", "json"],
-          { timeout: 60000, maxBuffer: 1024 * 1024 * 5 }
+          { timeout: 60000, maxBuffer: 1024 * 1024 * 5, cwd: WORK_DIR }
         );
         const instance = JSON.parse(stdout);
         if (!instance?.ok) return error("无法读取审批实例详情");
@@ -1985,7 +2029,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             LARK_BIN,
             [...LARK_PREFIX, "approval", "tasks", "query", "--as", "user",
              "--params", JSON.stringify(params), "--format", "json"],
-            { timeout: 60000, maxBuffer: 1024 * 1024 * 5 }
+            { timeout: 60000, maxBuffer: 1024 * 1024 * 5, cwd: WORK_DIR }
           );
           const result = JSON.parse(stdout);
           if (!result?.ok) return error("无法查询待处理审批");
@@ -2035,7 +2079,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           if (token) cmd.push("--folder-token", token);
 
           const { stdout } = await execFileAsync(LARK_BIN, [...LARK_PREFIX, ...cmd], {
-            timeout: 30000, maxBuffer: 1024 * 1024 * 2
+            timeout: 30000, maxBuffer: 1024 * 1024 * 2, cwd: WORK_DIR
           });
 
           // files list 返回 {code,data:{files:[]}} 而非 {ok,data}
@@ -2677,7 +2721,7 @@ function getDomain(toolName) {
 async function run(cmdArgs) {
   try {
     const { stdout, stderr } = await execFileAsync(LARK_BIN, [...LARK_PREFIX, ...cmdArgs], {
-      timeout: 60000, maxBuffer: 1024 * 1024 * 5
+      timeout: 60000, maxBuffer: 1024 * 1024 * 5, cwd: WORK_DIR
     });
     const output = stdout || stderr;
     // Also check successful output for auth hints (some errors return exit 0)
